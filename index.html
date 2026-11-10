@@ -360,7 +360,7 @@ function updSaved(){const s=lastSaved?('Salvato alle '+lastSaved.toLocaleTimeStr
 
 function migrate(s){
   s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true},s.settings||{});
-  s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];
+  s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];s.bilUpTo=s.bilUpTo||{};
   for(const c of Object.values(s.conti)){if(c.pd==null)c.pd=0;if(c.fv==null)c.fv='';if(c.mai==null)c.mai=false;}
   for(const f of s.fatture){if(f.compAnno==null)f.compAnno=f.anno;if(f.compMese==null)f.compMese=f.mese;}
   return s;
@@ -446,6 +446,8 @@ function lettura(f,cands,hist){
 
 /* ============ Bilancio effettivo (base + rettifiche) ============ */
 function bilYears(){return Object.keys(S.bil).map(Number).filter(y=>Object.keys(S.bil[y]||{}).length).sort((a,b)=>a-b)}
+/* Bilancio in corso d'anno (punto 3): etichetta "al gg/mm" se aggiornato solo fino a un mese */
+function bilSub(y){const m=S.bilUpTo&&S.bilUpTo[y];if(!m)return 'Bilancio';const d=new Date(y,m,0).getDate();return `Bilancio al ${String(d).padStart(2,'0')}/${String(m).padStart(2,'0')}`;}
 function bilVals(y){
   const v=Object.assign({},S.bil[y]||{});
   for(const r of S.rett){if(+r.anno!==+y)continue;v[r.da]=r2((v[r.da]||0)-r.imp);v[r.a]=r2((v[r.a]||0)+r.imp);}
@@ -710,7 +712,7 @@ function splits(v){
 }
 function riclassCols(){
   const by=bilYears(),bs=new Set(by);
-  const cols=by.map(y=>({key:'b'+y,y,src:'bil',label:String(y),sub:'Bilancio'}));
+  const cols=by.map(y=>({key:'b'+y,y,src:'bil',label:String(y),sub:bilSub(y)}));
   for(const y of invYears()){if(!bs.has(y)||UI.ric.fatAll){const m=mesiCoperti(y);cols.push({key:'f'+y,y,src:'fat',label:String(y),sub:'Fatture al '+lastDate(y).slice(5).split('-').reverse().join('/')})}}
   cols.sort((a,b)=>a.y-b.y||(a.src==='bil'?-1:1));
   for(const c of cols){const cv=c.src==='bil'?{v:bilVals(c.y),est:{}}:fatVals(c.y,S.settings.stime);Object.assign(c,cv);c.t=catTotals(c.v);c.k=calc(c.t);c.s=splits(c.v)}
@@ -1040,6 +1042,8 @@ function vImpostazioni(){
    <div class="card"><h2>Soci</h2><p class="sub">Le fatture emesse dai soci vanno sul conto Fatture Soci, nel costo del personale. Basta il cognome; la partita IVA rende il riconoscimento certo.</p>
    ${S.soci.map((s,i)=>`<div class="tools"><input type="text" data-socio="${i}" data-k="nome" value="${esc(s.nome)}" placeholder="Nome o cognome"><input type="text" data-socio="${i}" data-k="piva" value="${esc(s.piva)}" placeholder="Partita IVA"><button class="btn ghost danger" data-act="delSocio" data-i="${i}">Rimuovi</button></div>`).join('')}
    <button class="btn" data-act="addSocio">Aggiungi socio</button></div></div>`;
+  h+=`<div class="card"><h2>Bilanci in corso d'anno</h2><p class="sub">Per un bilancio di verifica parziale, indica fino a che mese è aggiornato: il riclassificato lo segnala come "Bilancio al …" invece di trattarlo come consuntivo. Ricaricare lo stesso anno sostituisce solo quell'anno e non tocca le rettifiche degli altri.</p>
+   <div class="formgrid">${by.map(y=>`<label>${y}<select data-bilupto="${y}"><option value="0" ${!S.bilUpTo[y]?'selected':''}>Anno intero (consuntivo)</option>${MESI.map((mn,i)=>`<option value="${i+1}" ${S.bilUpTo[y]===i+1?'selected':''}>${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('')}</select></label>`).join('')||'<p class="small">Nessun bilancio caricato.</p>'}</div></div>`;
   h+=`<div class="card"><h2>Rettifiche gestionali</h2><p class="sub">Spostamenti tra conti fatti in riclassifica rispetto al bilancio di verifica, tracciati uno per uno. Non cambiano l'utile.</p>
    <div class="tw"><table><thead><tr><th>Anno</th><th>Da conto</th><th>A conto</th><th class="n">Importo</th><th>Nota</th><th></th></tr></thead><tbody>
    ${S.rett.map(r=>`<tr><td>${r.anno}</td><td><span class="code">${esc(r.da)}</span>${esc(S.conti[r.da]?.desc||'')}</td><td><span class="code">${esc(r.a)}</span>${esc(S.conti[r.a]?.desc||'')}</td><td class="n">${eur2(r.imp)}</td><td class="small">${esc(r.nota)}</td><td><button class="btn ghost danger" data-act="delRett" data-id="${r.id}">Rimuovi</button></td></tr>`).join('')||'<tr><td colspan="6" class="small">Nessuna rettifica</td></tr>'}
@@ -1179,11 +1183,13 @@ async function onXls(file){
         const years=p.years.map((y,i)=>y||+($('#bilYear')?.value||0));
         if(years.some(y=>!y))return toast('Indica l\'anno');
         for(const r of p.list){if(!S.conti[r.code]){const g=guessCat(r.code);S.conti[r.code]={code:r.code,desc:r.desc||r.code,cat:g?g.cat:'',fv:g?g.fv:'F',pd:g?g.pd:0,mai:g?g.mai:false}}}
-        years.forEach((y,i)=>{S.bil[y]={};for(const r of p.list)if(r.vals[i])S.bil[y][r.code]=r2(r.vals[i])});
+        const upto=+($('#bilUpTo')?.value||0);
+        years.forEach((y,i)=>{S.bil[y]={};for(const r of p.list)if(r.vals[i])S.bil[y][r.code]=r2(r.vals[i]);if(upto)S.bilUpTo[y]=upto;else delete S.bilUpTo[y];});
         classifyAll();dirty();closeModal();render();toast('Bilancio di verifica importato');
       };
       openModal(`<h2>Bilancio di verifica</h2><p class="sub">${p.list.length} conti di dettaglio letti (i conti di raggruppamento sono esclusi). ${nuovi.length?`${nuovi.length} conti nuovi: la categoria viene proposta guardando i conti vicini, da controllare nel piano dei conti.`:'Tutti i conti sono già nel piano dei conti.'} I saldi sono letti come valori naturali: ricavi e costi positivi. Le rettifiche gestionali restano e si applicano sopra.</p>
         ${p.years[0]==null?'<div class="formgrid"><label>Anno del bilancio<input type="number" id="bilYear" value="'+(new Date().getFullYear()-1)+'"></label></div>':`<p>Anni: ${p.years.join(', ')}</p>`}
+        <div class="formgrid"><label>Bilancio aggiornato al mese (per un bilancio in corso d'anno)<select id="bilUpTo"><option value="0">Anno intero (consuntivo)</option>${MESI.map((mn,i)=>`<option value="${i+1}">${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('')}</select></label></div>
         <div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Importa</button></div>`);
     }else if(XLS_MODE==='schede'){
       let all={list:[],n:0,skip:0};
@@ -1205,9 +1211,9 @@ function expFat(){
   download('base_dati_fatture.csv',toCSV(rows),'text/csv');
 }
 function expBil(){
-  const rows=[['azienda_id','anno','conto','descrizione','categoria','fisso_variabile','perc_diretto','mai_fatturato','importo','fonte']];
-  for(const y of bilYears()){for(const [c,v] of Object.entries(S.bil[y]))rows.push([S.azienda.piva,y,c,S.conti[c]?.desc,catName(S.conti[c]?.cat),S.conti[c]?.fv,S.conti[c]?.pd,S.conti[c]?.mai?'si':'',v,'bilancio di verifica']);
-    for(const r of S.rett.filter(r=>+r.anno===y)){rows.push([S.azienda.piva,y,r.da,S.conti[r.da]?.desc,catName(S.conti[r.da]?.cat),'','','',-r.imp,'rettifica: '+r.nota]);rows.push([S.azienda.piva,y,r.a,S.conti[r.a]?.desc,catName(S.conti[r.a]?.cat),'','','',r.imp,'rettifica: '+r.nota])}}
+  const rows=[['azienda_id','anno','conto','descrizione','categoria','fisso_variabile','perc_diretto','mai_fatturato','importo','fonte','bilancio_al_mese']];
+  for(const y of bilYears()){for(const [c,v] of Object.entries(S.bil[y]))rows.push([S.azienda.piva,y,c,S.conti[c]?.desc,catName(S.conti[c]?.cat),S.conti[c]?.fv,S.conti[c]?.pd,S.conti[c]?.mai?'si':'',v,'bilancio di verifica',S.bilUpTo[y]||'']);
+    for(const r of S.rett.filter(r=>+r.anno===y)){rows.push([S.azienda.piva,y,r.da,S.conti[r.da]?.desc,catName(S.conti[r.da]?.cat),'','','',-r.imp,'rettifica: '+r.nota,'']);rows.push([S.azienda.piva,y,r.a,S.conti[r.a]?.desc,catName(S.conti[r.a]?.cat),'','','',r.imp,'rettifica: '+r.nota,''])}}
   download('base_dati_bilancio.csv',toCSV(rows),'text/csv');
 }
 function expSt(){
@@ -1285,6 +1291,7 @@ function onChange(t){
     if(t.dataset.set==='azienda.piva')v=String(v).replace(/\D/g,'');
     setPath(t.dataset.set,v);rerunAndRender();return}
   if(t.dataset.utile){S.utile[t.dataset.utile]=t.value===''?null:parseFloat(t.value);dirty();return}
+  if(t.dataset.bilupto){const y=+t.dataset.bilupto;const m=+t.value;if(m)S.bilUpTo[y]=m;else delete S.bilUpTo[y];dirty();render();return}
   if(t.dataset.socio!=null){S.soci[+t.dataset.socio][t.dataset.k]=t.value;rerunAndRender();return}
   if(t.dataset.pc){const code=t.closest('tr').dataset.code;const c=S.conti[code];const k=t.dataset.pc;
     if(k==='pd')c.pd=Math.max(0,Math.min(100,parseFloat(t.value)||0))/100;else if(k==='mai')c.mai=t.checked;else c[k]=t.value;
