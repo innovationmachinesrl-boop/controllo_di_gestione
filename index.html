@@ -993,7 +993,23 @@ function vValidazione(){
   const nonCat=inv.filter(f=>!f.conto||!S.conti[f.conto]||!CAT[S.conti[f.conto].cat]).length;
   const cov=Y?coverage(Y):null;
   const cnt=k=>inv.filter(f=>String(f.sl)===String(k)).length;
-  let h=pageTop('Validazione',`Metodo in quattro fasi sull'anno di test ${Y||''}. Il numero che conta è quanto il riclassificato da fatture si avvicina a quello da bilancio.`,tys.length>1?`<select data-act="valY">${tys.map(y=>`<option ${y===Y?'selected':''}>${y}</option>`).join('')}</select>`:'');
+  const cand=[...new Set([...invYears(),...by])].sort((a,b)=>a-b);
+  const yrStatus=ty=>{const u=S.utile[ty];const quadra=by.includes(ty)&&u!=null&&u!==''?Math.abs(calc(catTotals(bilVals(ty))).ut-u)<0.005:null;const yinv=S.fatture.filter(f=>fAnno(f)===ty&&!f.escluso);const nc=yinv.filter(f=>!f.conto||!S.conti[f.conto]||!CAT[S.conti[f.conto].cat]).length;return {ty,quadra,nInv:yinv.length,nc,cov:coverage(ty)}};
+  let h=pageTop('Validazione',`Metodo in quattro fasi${Y?' — dettaglio anno '+Y:''}. Il numero che conta è quanto il riclassificato da fatture si avvicina a quello da bilancio.`,tys.length>1?`<select data-act="valY">${tys.map(y=>`<option ${y===Y?'selected':''}>${y}</option>`).join('')}</select>`:'');
+  h+=`<div class="card"><h2>Anni da verificare</h2><p class="sub">Spunta gli anni da trattare come test: vengono esclusi dallo storico e verificati. Puoi verificarne più di uno insieme, senza passare da Impostazioni.</p>
+   <div class="tools">${cand.length?cand.map(y=>`<label class="check"><input type="checkbox" data-act="valToggle" data-y="${y}" ${tys.includes(y)?'checked':''}> ${y}</label>`).join(''):'<span class="small">Nessun anno con fatture o bilancio.</span>'}</div></div>`;
+  if(tys.length){
+    h+=`<div class="card"><h2>Quadro d'insieme degli anni di test</h2><p class="sub">Stato sintetico fase per fase. Clicca un anno per aprirne il dettaglio qui sotto.</p>
+     <div class="tw"><table><thead><tr><th>Anno</th><th class="n">Bilancio quadra (Fase 2)</th><th class="n">Fatture (Fase 3)</th><th class="n">Non classificate</th><th class="n">Copertura costi (Fase 4)</th><th class="n">Copertura ricavi</th></tr></thead><tbody>
+     ${tys.slice().sort((a,b)=>a-b).map(ty=>{const s=yrStatus(ty);const cv=s.cov;const covWarn=cv.tetto!=null&&cv.tetto<(+S.settings.sogliaCopertura||.9);
+       return `<tr${ty===Y?' style="font-weight:600"':''}><td><a href="#" data-act="valY2" data-y="${ty}">${ty}</a></td>
+        <td class="n ${s.quadra===false?'neg':s.quadra?'pos':''}">${s.quadra==null?'da inserire':(s.quadra?'sì':'no')}</td>
+        <td class="n">${s.nInv}</td>
+        <td class="n ${s.nc?'neg':'pos'}">${s.nc}</td>
+        <td class="n ${covWarn?'warn':''}">${cv.n?pct(cv.tetto):'—'}</td>
+        <td class="n">${cv.n?pct(cv.cr):'—'}</td></tr>`}).join('')}
+     </tbody></table></div></div>`;
+  }
   h+=`<div class="phases">
    <div><div class="n">Fase 1</div><div class="t">Comprensione</div><div class="s">${schY.length?`Schede ${schY.join(', ')}: ${new Set(S.schede.filter(r=>!tys.includes(+r.a)).map(r=>cpKey(r.p,r.nm))).size} controparti censite`:'<span class="warn">Schede contabili non caricate: ogni fornitore parte da zero</span>'}</div></div>
    <div><div class="n">Fase 2</div><div class="t">Riclassifica da bilancio</div><div class="s">${by.length?`${nq} anni su ${by.length} quadrano al centesimo`:'<span class="warn">Bilancio non caricato</span>'}</div></div>
@@ -1303,6 +1319,7 @@ function onChange(t){
   if(act==='ricFatAll'){UI.ric.fatAll=t.checked;render();return}
   if(act==='matCol'){UI.ric.mat=t.value;render();return}
   if(act==='valY'){UI.val.anno=+t.value;render();return}
+  if(act==='valToggle'){const y=+t.dataset.y;const set=new Set((S.settings.anniTest||[]).map(Number));if(t.checked)set.add(y);else set.delete(y);S.settings.anniTest=[...set].sort((a,b)=>a-b);UI.val.anno=t.checked?y:(S.settings.anniTest[0]||null);rerunAndRender();return}
   if(act==='cruAY'){UI.cru.aY=+t.value;render();return}
   if(act==='cruAM1'){UI.cru.aM1=+t.value;if(UI.cru.aM2<UI.cru.aM1)UI.cru.aM2=UI.cru.aM1;render();return}
   if(act==='cruAM2'){UI.cru.aM2=+t.value;if(UI.cru.aM2<UI.cru.aM1)UI.cru.aM1=UI.cru.aM2;render();return}
@@ -1328,6 +1345,7 @@ async function act(a,e){
     case 'det':UI.fat.open=UI.fat.open===f.id?null:f.id;render();break;
     case 'excl':f.escluso=!f.escluso;f.motivo=f.escluso?'Esclusa a mano':'';rerunAndRender();break;
     case 'pg':UI.fat.page+=+a.dataset.d;render();break;
+    case 'valY2':UI.val.anno=+a.dataset.y;render();break;
     case 'confAll':{const l=filteredInv().filter(x=>!x.confermata&&!x.escluso);if(!l.length)return toast('Nessuna fattura da confermare');
       PENDING=()=>{l.forEach(x=>{x.confermata=true;x.sl='M';x.fonte='Confermato a mano ('+x.fonte+')'});closeModal();rerunAndRender()};
       openModal(`<h2>Confermare ${l.length} fatture?</h2><p class="sub">Le conferme alimentano lo storico controparti. Per gli anni di test non entrano nel test, così il confronto resta pulito.</p><div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Conferma</button></div>`);break}
