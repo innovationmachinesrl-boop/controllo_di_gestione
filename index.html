@@ -671,13 +671,18 @@ async function importInvoices(files){
 }
 
 /* ============ Calcoli ============ */
-const UI={view:'cruscotto',ric:{mode:'ges',open:new Set(),pct:true,fatAll:false,mat:null},fat:{anno:'',dir:'',sl:'',cat:'',q:'',page:0,open:null},val:{anno:null},cp:{q:''},pc:{q:''}};
-function invYears(){return [...new Set(S.fatture.filter(f=>!f.escluso).map(f=>f.anno))].sort((a,b)=>a-b)}
-function mesiCoperti(y){let m=0;for(const f of S.fatture)if(f.anno===y&&!f.escluso&&f.mese>m)m=f.mese;return m}
-function lastDate(y){let d='';for(const f of S.fatture)if(f.anno===y&&!f.escluso&&f.data>d)d=f.data;return d}
+const UI={view:'cruscotto',ric:{mode:'ges',open:new Set(),pct:true,fatAll:false,mat:null},fat:{anno:'',dir:'',sl:'',cat:'',comp:'',q:'',page:0,open:null},val:{anno:null},cp:{q:''},pc:{q:''},cru:{init:false,aY:null,aM1:1,aM2:12,cmp:false,bY:null,bM1:1,bM2:12}};
+/* Competenza contabile (punto 2): anno/mese di competenza, default = data documento.
+   Usati da TUTTI i calcoli di periodo (andamento, riclassificato da fatture, copertura).
+   La classificazione (buildStorico/classifyAll) resta volutamente sulla data documento. */
+const fAnno=f=>f.compAnno!=null?+f.compAnno:f.anno;
+const fMese=f=>f.compMese!=null?+f.compMese:f.mese;
+function invYears(){return [...new Set(S.fatture.filter(f=>!f.escluso).map(f=>fAnno(f)))].sort((a,b)=>a-b)}
+function mesiCoperti(y){let m=0;for(const f of S.fatture)if(fAnno(f)===y&&!f.escluso&&fMese(f)>m)m=fMese(f);return m}
+function lastDate(y){let d='';for(const f of S.fatture)if(fAnno(f)===y&&!f.escluso&&f.data>d)d=f.data;return d}
 function fatVals(y,stime){
   const v={},est={};
-  for(const f of S.fatture){if(f.anno!==y||f.escluso||!f.conto)continue;v[f.conto]=(v[f.conto]||0)+f.operativo}
+  for(const f of S.fatture){if(fAnno(f)!==y||f.escluso||!f.conto)continue;v[f.conto]=(v[f.conto]||0)+f.operativo}
   const m=mesiCoperti(y);let ly=null;
   if(stime&&m){const ys=bilYears().filter(x=>x<y);ly=ys.length?ys[ys.length-1]:null;
     if(ly){for(const [c,val] of Object.entries(bilVals(ly))){if(S.conti[c]?.mai&&val&&!['ONS','PRS'].includes(S.conti[c].cat)){v[c]=(v[c]||0)+val*m/12;est[c]=true}}}}
@@ -757,39 +762,65 @@ function ledgerHtml(){
 function coverage(y){
   const bv=bilVals(y);let att=0;
   for(const [c,v] of Object.entries(bv)){const k=S.conti[c];if(!k||!CAT[k.cat]||CAT[k.cat].t!=='C'||k.mai)continue;att+=v}
-  let ric=0;for(const f of S.fatture)if(f.anno===y&&!f.escluso&&f.dir==='P')ric+=f.operativo;
+  let ric=0;for(const f of S.fatture)if(fAnno(f)===y&&!f.escluso&&f.dir==='P')ric+=f.operativo;
   let rb=0;for(const [c,v] of Object.entries(bv))if(S.conti[c]?.cat==='RIC')rb+=v;
-  let ra=0;for(const f of S.fatture)if(f.anno===y&&!f.escluso&&f.dir==='A')ra+=f.operativo;
-  return {att,ric,tetto:att?ric/att:null,rb,ra,cr:rb?ra/rb:null,n:S.fatture.filter(f=>f.anno===y).length};
+  let ra=0;for(const f of S.fatture)if(fAnno(f)===y&&!f.escluso&&f.dir==='A')ra+=f.operativo;
+  return {att,ric,tetto:att?ric/att:null,rb,ra,cr:rb?ra/rb:null,n:S.fatture.filter(f=>fAnno(f)===y).length};
 }
 function gaugeHtml(c){
   const th=+S.settings.sogliaCopertura||.9;const w=Math.max(0,Math.min(1.15,c.tetto||0));
   const st=c.tetto==null?'':c.tetto>=th?(c.tetto>1.05?`<div class="alert">Copertura oltre il 100%: normale entro un piccolo margine (sfasamenti tra data fattura e registrazione). Oltre il 105% conviene verificare doppioni o competenze.</div>`:`<div class="alert good">Estrazione considerata completa: si può procedere al confronto per categoria.</div>`):`<div class="alert bad"><b>Estrazione probabilmente parziale.</b> Mancano fatture per circa ${eur(c.att-c.ric)} €: verificare con lo studio o il gestionale (mesi mancanti, fornitori esclusi, limiti dell'export) prima di leggere il confronto.</div>`;
   return `<div class="gauge" aria-label="Copertura ${pct(c.tetto)}"><div class="fill ${c.tetto!=null&&c.tetto<th?'low':''}" style="width:${w/1.15*100}%"></div><div class="notch" style="left:${th/1.15*100}%"><span>soglia ${pct(th,0)}</span></div><div class="notch" style="left:${1/1.15*100}%;background:#9AA8B5"><span>100%</span></div></div>${st}`;
 }
+/* Aggregati per un periodo libero (anno + intervallo di mesi), per competenza (punto 1) */
+function periodVals(y,m1,m2){
+  let ric=0,cos=0;
+  for(const f of S.fatture){if(f.escluso||fAnno(f)!==y)continue;const mm=fMese(f);if(mm<m1||mm>m2)continue;if(f.dir==='A')ric+=f.operativo;else if(f.dir==='P')cos+=f.operativo}
+  return {ric:r2(ric),cos:r2(cos),mar:r2(ric-cos)};
+}
+function periodoLabel(y,m1,m2){return (m1<=1&&m2>=12)?String(y):`${MS[m1-1]}–${MS[m2-1]} ${y}`;}
 function vCruscotto(){
   const ys=invYears();const Y=ys.length?ys[ys.length-1]:null;
-  let h=pageTop(Y?`Andamento ${Y}`:'Cruscotto',Y?`Fatture fino al ${new Date(lastDate(Y)).toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'})}, ${S.fatture.filter(f=>f.anno===Y&&!f.escluso).length} documenti`:'Storico da bilancio. Carica le fatture per vedere l\'andamento dell\'anno in corso.',IMP_BTN);
+  const C=UI.cru;
+  if(!C.init&&Y){C.aY=Y;C.bY=ys.length>1?ys[ys.length-2]:Y;C.init=true;}
+  if(Y&&!ys.includes(C.aY))C.aY=Y;
+  if(Y&&!ys.includes(C.bY))C.bY=ys.length>1?ys[ys.length-2]:Y;
+  let h=pageTop('Cruscotto',Y?'Andamento per periodo e confronto tra periodi liberi. Le fatture contano per competenza.':'Storico da bilancio. Carica le fatture per vedere l\'andamento.',IMP_BTN);
   if(Y){
-    const m=mesiCoperti(Y);const fv=fatVals(Y,true),fn=fatVals(Y,false);
-    const tn=catTotals(fn.v),te=catTotals(fv.v),kn=calc(tn),ke=calc(te);
-    const costiF=S.fatture.filter(f=>f.anno===Y&&!f.escluso&&f.dir==='P').reduce((a,f)=>a+f.operativo,0);
-    const prevInv=S.fatture.filter(f=>f.anno===Y-1&&!f.escluso&&f.mese<=m);
-    const hasPrev=prevInv.length>0&&mesiCoperti(Y-1)>=m;
-    let cmpR='',cmpC='';
-    if(hasPrev){const pr=prevInv.filter(f=>f.dir==='A').reduce((a,f)=>a+f.operativo,0),pc=prevInv.filter(f=>f.dir==='P').reduce((a,f)=>a+f.operativo,0);
-      const d=(a,b,inv)=>b?`<span class="${(a>=b)!==!!inv?'pos':'neg'}">${a>=b?'+':''}${pct(a/b-1)}</span> sullo stesso periodo ${Y-1}`:'';cmpR=d(kn.vdp,pr);cmpC=d(costiF,pc,true);}
-    else{const ly=bilYears().filter(x=>x<Y).pop();if(ly){const kb=calc(catTotals(bilVals(ly)));const p=kb.vdp*m/12;cmpR=p?`<span class="${kn.vdp>=p?'pos':'neg'}">${kn.vdp>=p?'+':''}${pct(kn.vdp/p-1)}</span> sul passo del ${ly} (${eur(p)} € in ${m} mesi)`:''}}
+    const yOpts=sel=>ys.map(y=>`<option value="${y}" ${y===sel?'selected':''}>${y}</option>`).join('');
+    const mOpts=sel=>MESI.map((mn,i)=>`<option value="${i+1}" ${i+1===sel?'selected':''}>${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('');
+    h+=`<div class="card"><h2>Periodo</h2>
+     <div class="tools"><strong style="min-width:84px">Periodo A</strong>
+      <label>Anno <select data-act="cruAY">${yOpts(C.aY)}</select></label>
+      <label>da <select data-act="cruAM1">${mOpts(C.aM1)}</select></label>
+      <label>a <select data-act="cruAM2">${mOpts(C.aM2)}</select></label>
+      <label class="check"><input type="checkbox" data-act="cruCmp" ${C.cmp?'checked':''}> Confronta con un secondo periodo</label></div>
+     ${C.cmp?`<div class="tools"><strong style="min-width:84px">Periodo B</strong>
+      <label>Anno <select data-act="cruBY">${yOpts(C.bY)}</select></label>
+      <label>da <select data-act="cruBM1">${mOpts(C.bM1)}</select></label>
+      <label>a <select data-act="cruBM2">${mOpts(C.bM2)}</select></label></div>`:''}</div>`;
+    const A=periodVals(C.aY,C.aM1,C.aM2);
+    const B=C.cmp?periodVals(C.bY,C.bM1,C.bM2):null;
+    const lblA=periodoLabel(C.aY,C.aM1,C.aM2),lblB=B?periodoLabel(C.bY,C.bM1,C.bM2):'';
+    const dHtml=(a,b,inv)=>b?`<span class="${(a>=b)!==!!inv?'pos':'neg'}">${a>=b?'+':''}${pct(a/b-1)}</span> · ${a-b>=0?'+':''}${eur(a-b)} € vs ${esc(lblB)}`:(B?`vs ${esc(lblB)}: n.d.`:'');
+    const fv=fatVals(C.aY,true),ke=calc(catTotals(fv.v));
     h+=`<div class="row r4">
-      <div class="card kpi"><div class="l">Ricavi fatturati al ${lastDate(Y).slice(5).split('-').reverse().join('/')}</div><div class="v">${eur(kn.vdp)} €</div><div class="d">${cmpR}</div></div>
-      <div class="card kpi"><div class="l">Costi da fatture passive</div><div class="v">${eur(costiF)} €</div><div class="d">${cmpC||'Beni strumentali esclusi'}</div></div>
-      <div class="card kpi"><div class="l">Primo margine da fatture</div><div class="v">${eur(kn.m1)} €</div><div class="d">${pct(kn.vdp?kn.m1/kn.vdp:null)} dei ricavi</div></div>
-      <div class="card kpi"><div class="l">EBITDA stimato</div><div class="v">${eur(ke.ebitda)} €</div><div class="d"><span class="est">Personale e voci non fatturate stimati a quota sul ${fv.ly||'bilancio'}</span></div></div>
+      <div class="card kpi"><div class="l">Ricavi ${esc(lblA)}</div><div class="v">${eur(A.ric)} €</div><div class="d">${B?dHtml(A.ric,B.ric):''}</div></div>
+      <div class="card kpi"><div class="l">Costi (fatture passive)</div><div class="v">${eur(A.cos)} €</div><div class="d">${B?dHtml(A.cos,B.cos,true):'Beni strumentali esclusi'}</div></div>
+      <div class="card kpi"><div class="l">Margine (ricavi − costi)</div><div class="v">${eur(A.mar)} €</div><div class="d">${B?dHtml(A.mar,B.mar):(pct(A.ric?A.mar/A.ric:null)+' dei ricavi')}</div></div>
+      <div class="card kpi"><div class="l">EBITDA stimato ${C.aY} (anno)</div><div class="v">${eur(ke.ebitda)} €</div><div class="d"><span class="est">Personale e voci non fatturate stimati a quota sul ${fv.ly||'bilancio'}</span></div></div>
     </div>`;
+    if(B){
+      const rowc=(lbl,a,b)=>`<tr><td>${lbl}</td><td class="n">${eur2(a)} €</td><td class="n">${eur2(b)} €</td><td class="n ${a-b>=0?'pos':'neg'}">${a-b>=0?'+':''}${eur2(a-b)} €</td><td class="n ${a>=b?'pos':'neg'}">${b?((a>=b?'+':'')+pct(a/b-1)):'n.d.'}</td></tr>`;
+      h+=`<div class="card"><h2>Confronto tra periodi</h2><p class="sub">${esc(lblA)} contro ${esc(lblB)}: ricavi e costi delle fatture, per competenza.</p>
+       <div class="tw"><table><thead><tr><th>Voce</th><th class="n">${esc(lblA)}</th><th class="n">${esc(lblB)}</th><th class="n">Δ assoluto</th><th class="n">Δ %</th></tr></thead>
+       <tbody>${rowc('Ricavi',A.ric,B.ric)}${rowc('Costi',A.cos,B.cos)}${rowc('Margine',A.mar,B.mar)}</tbody></table></div></div>`;
+    }
     const mon=Array.from({length:12},(_,i)=>i+1);
-    const sumM=(y,d,mm)=>S.fatture.filter(f=>f.anno===y&&f.mese===mm&&f.dir===d&&!f.escluso).reduce((a,f)=>a+f.operativo,0);
-    const prevLine=S.fatture.some(f=>f.anno===Y-1)?{name:`Ricavi ${Y-1}`,color:css('--accent'),values:mon.map(mm=>sumM(Y-1,'A',mm))}:null;
-    h+=`<div class="card"><h2>Mese per mese</h2><p class="sub">Imponibile delle fatture emesse e ricevute, al netto delle note di credito e dei beni strumentali.</p>${barChart({labels:MS,series:[{name:`Ricavi ${Y}`,color:css('--brand'),values:mon.map(mm=>mm<=m?sumM(Y,'A',mm):0)},{name:`Costi ${Y}`,color:'#9DB6C9',values:mon.map(mm=>mm<=m?sumM(Y,'P',mm):0)}],line:prevLine})}</div>`;
+    const sumM=(y,d,mm)=>S.fatture.filter(f=>fAnno(f)===y&&fMese(f)===mm&&f.dir===d&&!f.escluso).reduce((a,f)=>a+f.operativo,0);
+    const inA=mm=>mm>=C.aM1&&mm<=C.aM2;
+    const bLine=B?{name:`Ricavi ${esc(lblB)}`,color:css('--accent'),values:mon.map(mm=>(mm>=C.bM1&&mm<=C.bM2)?sumM(C.bY,'A',mm):null)}:null;
+    h+=`<div class="card"><h2>Mese per mese — ${C.aY}</h2><p class="sub">Imponibile per competenza, al netto di note di credito e beni strumentali. I mesi fuori dal periodo A non sono conteggiati.</p>${barChart({labels:MS,series:[{name:`Ricavi ${C.aY}`,color:css('--brand'),values:mon.map(mm=>inA(mm)?sumM(C.aY,'A',mm):0)},{name:`Costi ${C.aY}`,color:'#9DB6C9',values:mon.map(mm=>inA(mm)?sumM(C.aY,'P',mm):0)}],line:bLine})}</div>`;
   }else{
     h+=`<div class="card"><div class="drop" data-drop><strong>Trascina qui le fatture elettroniche</strong>XML, P7M o archivi ZIP scaricati dal cassetto fiscale. Le fatture già presenti non vengono conteggiate due volte.</div></div>`;
   }
@@ -1261,6 +1292,13 @@ function onChange(t){
   if(act==='ricFatAll'){UI.ric.fatAll=t.checked;render();return}
   if(act==='matCol'){UI.ric.mat=t.value;render();return}
   if(act==='valY'){UI.val.anno=+t.value;render();return}
+  if(act==='cruAY'){UI.cru.aY=+t.value;render();return}
+  if(act==='cruAM1'){UI.cru.aM1=+t.value;if(UI.cru.aM2<UI.cru.aM1)UI.cru.aM2=UI.cru.aM1;render();return}
+  if(act==='cruAM2'){UI.cru.aM2=+t.value;if(UI.cru.aM2<UI.cru.aM1)UI.cru.aM1=UI.cru.aM2;render();return}
+  if(act==='cruCmp'){UI.cru.cmp=t.checked;if(UI.cru.cmp&&UI.cru.bY==null){const ys=invYears();UI.cru.bY=ys.length>1?ys[ys.length-2]:(ys[0]||null)}render();return}
+  if(act==='cruBY'){UI.cru.bY=+t.value;render();return}
+  if(act==='cruBM1'){UI.cru.bM1=+t.value;if(UI.cru.bM2<UI.cru.bM1)UI.cru.bM2=UI.cru.bM1;render();return}
+  if(act==='cruBM2'){UI.cru.bM2=+t.value;if(UI.cru.bM2<UI.cru.bM1)UI.cru.bM1=UI.cru.bM2;render();return}
   if(act==='setConto'){const f=S.fatture.find(x=>x.id===t.closest('tr').dataset.id);f.conto=t.value;f.confermata=true;f.sl='M';f.fonte='Confermato a mano';rerunAndRender();return}
 }
 async function act(a,e){
