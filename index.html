@@ -362,6 +362,7 @@ function migrate(s){
   s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true},s.settings||{});
   s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];
   for(const c of Object.values(s.conti)){if(c.pd==null)c.pd=0;if(c.fv==null)c.fv='';if(c.mai==null)c.mai=false;}
+  for(const f of s.fatture){if(f.compAnno==null)f.compAnno=f.anno;if(f.compMese==null)f.compMese=f.mese;}
   return s;
 }
 
@@ -641,7 +642,7 @@ async function readEntries(name,bytes,acc,depth=0){
     if(KEYS.has(key)){acc.dup++;continue}
     KEYS.add(key);
     const anno=+d.data.slice(0,4),mese=+d.data.slice(5,7);
-    const f={id:uid(),key,dir,tipo,data:d.data,anno,mese,numero:d.numero,cpPiva,cpPaese:cp.paese||'',cpNome:cp.nome,cpNorm:normName(cp.nome),imponibile:imp,capex:0,operativo:imp,righe,conto:null,sl:null,conf:null,fonte:'',confermata:false,escluso:false,motivo:'',file:name.slice(-160),imp_at:new Date().toISOString().slice(0,10)};
+    const f={id:uid(),key,dir,tipo,data:d.data,anno,mese,compAnno:anno,compMese:mese,numero:d.numero,cpPiva,cpPaese:cp.paese||'',cpNome:cp.nome,cpNorm:normName(cp.nome),imponibile:imp,capex:0,operativo:imp,righe,conto:null,sl:null,conf:null,fonte:'',confermata:false,escluso:false,motivo:'',file:name.slice(-160),imp_at:new Date().toISOString().slice(0,10)};
     if(tipo==='TD16'){f.escluso=true;f.motivo='Integrazione reverse charge interno: il costo è già nella fattura del fornitore'}
     S.fatture.push(f);acc.nuove++;acc.nuoveP+=dir==='P'?1:0;
   }
@@ -915,7 +916,7 @@ function contoOptions(dir,sel){
 }
 function filteredInv(){
   const F=UI.fat;const q=normName(F.q);
-  return S.fatture.filter(f=>(!F.anno||f.anno===+F.anno)&&(!F.dir||f.dir===F.dir)&&(!F.sl||String(f.escluso?'X':f.sl)===F.sl)&&(!F.cat||S.conti[f.conto]?.cat===F.cat)&&(!q||f.cpNorm.includes(q)||String(f.numero).toUpperCase().includes(F.q.toUpperCase())||(f.cpPiva||'').includes(F.q)))
+  return S.fatture.filter(f=>(!F.anno||fAnno(f)===+F.anno)&&(!F.dir||f.dir===F.dir)&&(!F.sl||String(f.escluso?'X':f.sl)===F.sl)&&(!F.cat||S.conti[f.conto]?.cat===F.cat)&&(!q||f.cpNorm.includes(q)||String(f.numero).toUpperCase().includes(F.q.toUpperCase())||(f.cpPiva||'').includes(F.q)))
     .sort((a,b)=>b.data.localeCompare(a.data)||a.cpNome.localeCompare(b.cpNome));
 }
 const slChip=f=>f.escluso?'<span class="chip ex">Esclusa</span>':f.sl==='M'?'<span class="chip man">Confermata</span>':f.sl===1?`<span class="chip l1">1 storico${f.conf!=null?' '+pct(f.conf,0):''}</span>`:f.sl===2?'<span class="chip l2">2 nuova</span>':f.sl===3?'<span class="chip l3">3 ambigua</span>':'';
@@ -925,7 +926,8 @@ function vFatture(){
   h+=`<div class="row r2" style="margin-bottom:16px"><div class="drop" data-drop><strong>Trascina qui XML, P7M o ZIP</strong>Anche ZIP annidati scaricati dal portale Fatture e Corrispettivi. I doppioni vengono riconosciuti e non contati.</div>
    <div class="card" style="margin:0"><h2>Collegamento al cassetto fiscale</h2><p class="sub" style="margin:0">Il collegamento diretto al cassetto fiscale è predisposto e userà lo stesso archivio: le fatture scaricate in automatico verranno confrontate con quelle già caricate a mano, senza doppioni. Nel frattempo scarica lo ZIP massivo dal portale dell'Agenzia delle Entrate e caricalo qui.</p></div></div>`;
   if(!all.length)return h+'<div class="card empty"><strong>Nessuna fattura caricata</strong>Carica le fatture elettroniche per costruire l\'andamento dell\'anno.</div>';
-  const years=[...new Set(all.map(f=>f.anno))].sort((a,b)=>b-a);
+  const years=[...new Set(all.map(f=>fAnno(f)))].sort((a,b)=>b-a);
+  const cyAll=[...new Set([...all.map(f=>f.anno),...all.map(f=>fAnno(f))])];const cyMin=Math.min(...cyAll),cyMax=Math.max(...cyAll);const cyRange=[];for(let y=cyMin-1;y<=cyMax+1;y++)cyRange.push(y);
   const list=filteredInv();const per=100;const pages=Math.max(1,Math.ceil(list.length/per));if(F.page>=pages)F.page=pages-1;
   const slice=list.slice(F.page*per,F.page*per+per);
   const tot=list.filter(f=>!f.escluso).reduce((a,f)=>a+f.operativo,0);
@@ -936,18 +938,20 @@ function vFatture(){
    <select data-act="fF" data-f="sl" aria-label="Sottolivello">${opt('','Tutti i sottolivelli',F.sl)}${opt('1','1 Controparte nello storico',F.sl)}${opt('2','2 Controparte nuova',F.sl)}${opt('3','3 Storico ambiguo',F.sl)}${opt('M','Confermate a mano',F.sl)}${opt('X','Escluse',F.sl)}</select>
    <select data-act="fF" data-f="cat" aria-label="Categoria">${opt('','Tutte le categorie',F.cat)}${CATS.map(c=>opt(c.id,c.n,F.cat)).join('')}</select>
    <input type="text" data-act="fQ" placeholder="Cerca controparte, P.IVA o numero" value="${esc(F.q)}" style="min-width:240px">
-   <button class="btn" data-act="confAll">Conferma le ${list.filter(f=>!f.confermata&&!f.escluso).length} filtrate</button></div>
+   <button class="btn" data-act="confAll">Conferma le ${list.filter(f=>!f.confermata&&!f.escluso).length} filtrate</button>
+   <button class="btn" data-act="compAll">Competenza sulle ${list.length} filtrate</button></div>
    <p class="small">${list.length} fatture, imponibile operativo ${eur2(tot)} €</p>`;
   h+=`<div class="tw"><table><thead><tr><th>Documento</th><th>Controparte</th><th class="n">Imponibile</th><th>Conto assegnato</th><th>Sottolivello</th><th>Perché</th><th></th></tr></thead><tbody>`;
   for(const f of slice){
-    h+=`<tr data-id="${f.id}"><td style="white-space:nowrap">${f.data.split('-').reverse().join('/')}<br><span class="small">n. ${esc(f.numero)}<br>${esc(f.tipo)} ${f.dir==='A'?'attiva':'passiva'}</span></td>
+    h+=`<tr data-id="${f.id}"><td style="white-space:nowrap">${f.data.split('-').reverse().join('/')}<br><span class="small">n. ${esc(f.numero)}<br>${esc(f.tipo)} ${f.dir==='A'?'attiva':'passiva'}</span>${(fAnno(f)!==f.anno||fMese(f)!==f.mese)?`<br><span class="small" style="color:var(--accent);font-weight:600" title="Competenza diversa dalla data documento">comp. ${String(fMese(f)).padStart(2,'0')}/${fAnno(f)}</span>`:''}</td>
      <td class="cp">${esc(f.cpNome)}<br><span class="small">${esc(f.cpPiva)}</span></td>
      <td class="n">${eur2(f.imponibile)}${f.capex?`<span class="p est">beni strum. ${eur2(f.capex)}</span>`:''}</td>
      <td><select data-act="setConto" style="max-width:230px" ${f.escluso?'disabled':''}>${f.conto?'':'<option value="">Scegli…</option>'}${contoOptions(f.dir,f.conto)}</select></td>
      <td>${slChip(f)}</td><td class="why">${esc(f.escluso?f.motivo:f.fonte)}</td>
      <td><div class="acts">${!f.confermata&&!f.escluso?'<button class="btn sm" data-act="conf">Conferma</button>':''}<button class="btn sm ghost" data-act="det">${UI.fat.open===f.id?'Chiudi':'Dettaglio'}</button></div></td></tr>`;
-    if(UI.fat.open===f.id)h+=`<tr class="det"><td colspan="7"><div class="row r2"><ul class="lines">${f.righe.map(r=>`<li class="${r.cx?'cx':''}"><span>${esc(r.d)}${r.cx?' (bene strumentale, escluso dal costo)':''}</span><span class="num">${eur2(r.t)}</span></li>`).join('')||'<li>Nessuna riga di dettaglio</li>'}</ul>
-      <div><dl class="kv"><dt>File</dt><dd>${esc(f.file)}</dd><dt>Importata il</dt><dd>${esc(f.imp_at)}</dd><dt>Operativo</dt><dd>${eur2(f.operativo)} €</dd></dl>
+    if(UI.fat.open===f.id)h+=`<tr class="det" data-id="${f.id}"><td colspan="7"><div class="row r2"><ul class="lines">${f.righe.map(r=>`<li class="${r.cx?'cx':''}"><span>${esc(r.d)}${r.cx?' (bene strumentale, escluso dal costo)':''}</span><span class="num">${eur2(r.t)}</span></li>`).join('')||'<li>Nessuna riga di dettaglio</li>'}</ul>
+      <div><dl class="kv"><dt>Data documento</dt><dd>${f.data.split('-').reverse().join('/')}</dd><dt>File</dt><dd>${esc(f.file)}</dd><dt>Importata il</dt><dd>${esc(f.imp_at)}</dd><dt>Operativo</dt><dd>${eur2(f.operativo)} €</dd></dl>
+      <p class="comp-edit"><label>Competenza <select data-act="compM">${MESI.map((mn,i)=>`<option value="${i+1}" ${i+1===fMese(f)?'selected':''}>${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('')}</select> <select data-act="compY">${cyRange.map(y=>`<option value="${y}" ${y===fAnno(f)?'selected':''}>${y}</option>`).join('')}</select></label>${(fAnno(f)!==f.anno||fMese(f)!==f.mese)?` <a href="#" data-act="compReset">riporta alla data documento</a>`:''}</p>
       <p><button class="btn" data-act="excl">${f.escluso?'Includi di nuovo':'Escludi dal calcolo'}</button></p></div></div></td></tr>`;
   }
   h+=`</tbody></table></div><div class="pager">Pagina ${F.page+1} di ${pages} <button class="btn" data-act="pg" data-d="-1" ${F.page<=0?'disabled':''}>Precedente</button><button class="btn" data-act="pg" data-d="1" ${F.page>=pages-1?'disabled':''}>Successiva</button></div>`;
@@ -983,7 +987,7 @@ function vValidazione(){
   const quad=by.map(y=>{const u=S.utile[y];if(u==null||u==='')return null;return Math.abs(calc(catTotals(bilVals(y))).ut-u)<0.005});
   const nq=quad.filter(x=>x===true).length;
   const schY=[...new Set(S.schede.map(r=>+r.a))].filter(y=>!tys.includes(y));
-  const inv=S.fatture.filter(f=>f.anno===Y&&!f.escluso);
+  const inv=S.fatture.filter(f=>fAnno(f)===Y&&!f.escluso);
   const nonCat=inv.filter(f=>!f.conto||!S.conti[f.conto]||!CAT[S.conti[f.conto].cat]).length;
   const cov=Y?coverage(Y):null;
   const cnt=k=>inv.filter(f=>String(f.sl)===String(k)).length;
@@ -1196,8 +1200,8 @@ let PENDING=null;
 
 /* ---------- Export ---------- */
 function expFat(){
-  const rows=[['fattura_id','azienda_id','anno','tipo','data','numero','direzione','controparte_piva','controparte_nome','importo','beni_strumentali','importo_operativo','conto','descrizione_conto','categoria','sottolivello','confidenza','fonte','esclusa','motivo','file']];
-  for(const f of S.fatture)rows.push([f.id,S.azienda.piva,f.anno,f.tipo,f.data,f.numero,f.dir==='A'?'attiva':'passiva',f.cpPiva,f.cpNorm,f.imponibile,f.capex,f.operativo,f.conto,S.conti[f.conto]?.desc||'',catName(S.conti[f.conto]?.cat),f.sl==='M'?'manuale':f.sl,f.conf!=null?r2(f.conf):'',f.fonte,f.escluso?'si':'',f.motivo,f.file]);
+  const rows=[['fattura_id','azienda_id','anno','tipo','data','numero','direzione','controparte_piva','controparte_nome','importo','beni_strumentali','importo_operativo','conto','descrizione_conto','categoria','sottolivello','confidenza','fonte','esclusa','motivo','file','competenza_anno','competenza_mese']];
+  for(const f of S.fatture)rows.push([f.id,S.azienda.piva,f.anno,f.tipo,f.data,f.numero,f.dir==='A'?'attiva':'passiva',f.cpPiva,f.cpNorm,f.imponibile,f.capex,f.operativo,f.conto,S.conti[f.conto]?.desc||'',catName(S.conti[f.conto]?.cat),f.sl==='M'?'manuale':f.sl,f.conf!=null?r2(f.conf):'',f.fonte,f.escluso?'si':'',f.motivo,f.file,fAnno(f),fMese(f)]);
   download('base_dati_fatture.csv',toCSV(rows),'text/csv');
 }
 function expBil(){
@@ -1299,6 +1303,7 @@ function onChange(t){
   if(act==='cruBY'){UI.cru.bY=+t.value;render();return}
   if(act==='cruBM1'){UI.cru.bM1=+t.value;if(UI.cru.bM2<UI.cru.bM1)UI.cru.bM2=UI.cru.bM1;render();return}
   if(act==='cruBM2'){UI.cru.bM2=+t.value;if(UI.cru.bM2<UI.cru.bM1)UI.cru.bM1=UI.cru.bM2;render();return}
+  if(act==='compM'||act==='compY'){const f=S.fatture.find(x=>x.id===t.closest('tr').dataset.id);if(f){if(act==='compM')f.compMese=+t.value;else f.compAnno=+t.value;dirty();render()}return}
   if(act==='setConto'){const f=S.fatture.find(x=>x.id===t.closest('tr').dataset.id);f.conto=t.value;f.confermata=true;f.sl='M';f.fonte='Confermato a mano';rerunAndRender();return}
 }
 async function act(a,e){
@@ -1319,6 +1324,13 @@ async function act(a,e){
     case 'confAll':{const l=filteredInv().filter(x=>!x.confermata&&!x.escluso);if(!l.length)return toast('Nessuna fattura da confermare');
       PENDING=()=>{l.forEach(x=>{x.confermata=true;x.sl='M';x.fonte='Confermato a mano ('+x.fonte+')'});closeModal();rerunAndRender()};
       openModal(`<h2>Confermare ${l.length} fatture?</h2><p class="sub">Le conferme alimentano lo storico controparti. Per gli anni di test non entrano nel test, così il confronto resta pulito.</p><div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Conferma</button></div>`);break}
+    case 'compReset':if(f){f.compAnno=f.anno;f.compMese=f.mese;dirty();render()}break;
+    case 'compAll':{const l=filteredInv();if(!l.length)return toast('Nessuna fattura nel filtro');
+      const mO=MESI.map((mn,i)=>`<option value="${i+1}">${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('');
+      const cyAll=[...new Set([...S.fatture.map(x=>x.anno),...S.fatture.map(x=>fAnno(x))])];const cyMin=Math.min(...cyAll),cyMax=Math.max(...cyAll);const selY=(+UI.fat.anno)||cyMax;
+      let yO='';for(let y=cyMin-1;y<=cyMax+1;y++)yO+=`<option value="${y}" ${y===selY?'selected':''}>${y}</option>`;
+      PENDING=()=>{const mm=+$('#caM').value,yy=+$('#caY').value;l.forEach(x=>{x.compMese=mm;x.compAnno=yy});closeModal();dirty();render();toast(l.length+' competenze aggiornate')};
+      openModal(`<h2>Competenza su ${l.length} fatture</h2><p class="sub">Imposta anno e mese di competenza per tutte le fatture attualmente filtrate. La data documento resta invariata e la classificazione non cambia.</p><div class="formgrid"><label>Mese<select id="caM">${mO}</select></label><label>Anno<select id="caY">${yO}</select></label></div><div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Applica</button></div>`);break}
     case 'expFat':expFat();break;case 'expBil':expBil();break;case 'expSt':expSt();break;case 'expXlsx':expXlsx();break;
     case 'addSocio':S.soci.push({nome:'',piva:''});dirty();render();break;
     case 'delSocio':S.soci.splice(+a.dataset.i,1);rerunAndRender();break;
