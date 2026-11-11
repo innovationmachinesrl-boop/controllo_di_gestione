@@ -1146,16 +1146,20 @@ function parseBilSheet(rows){
   const byCode={};for(const r of leaf){if(!byCode[r.code])byCode[r.code]={code:r.code,desc:r.desc,vals:r.vals.map(v=>v||0)};else r.vals.forEach((v,i)=>byCode[r.code].vals[i]+=v||0)}
   return {years,list:Object.values(byCode)};
 }
-function parseSchede(rows){
-  let hr=-1,map={};
+/* Rilevamento intestazione schede: cerca la riga con colonna Conto + almeno una controparte (punto 5) */
+function detectSchedeHeader(rows){
   for(let r=0;r<Math.min(rows.length,30);r++){const row=(rows[r]||[]).map(v=>String(v??'').toLowerCase().trim());
     const f=re=>row.findIndex(v=>re.test(v));
     const conto=f(/^(cod(ice)?\.?\s*)?conto$|^conto\b|codice conto/);
     if(conto<0)continue;
-    map={conto,piva:f(/p\.?\s*iva|partita/),cp:f(/controparte|ragione|fornitore|cliente|anagrafica|denominazione|intestatario/),caus:f(/causale|descrizione(?! conto)|descr\.?$|note/),data:f(/^data|data reg/),anno:f(/^anno|esercizio/),dare:f(/^dare/),avere:f(/^avere/),imp:f(/^importo|^saldo/)};
-    hr=r;break;}
-  if(hr<0)throw new Error('Serve almeno una colonna Conto nell\'intestazione');
-  if(map.piva<0&&map.cp<0&&map.caus<0)throw new Error('Serve almeno una colonna tra Controparte, Partita IVA o Causale');
+    const map={conto,piva:f(/p\.?\s*iva|partita/),cp:f(/controparte|ragione|fornitore|cliente|anagrafica|denominazione|intestatario/),caus:f(/causale|descrizione(?! conto)|descr\.?$|note/),data:f(/^data|data reg/),anno:f(/^anno|esercizio/),dare:f(/^dare/),avere:f(/^avere/),imp:f(/^importo|^saldo/)};
+    if(map.piva<0&&map.cp<0&&map.caus<0)continue;
+    return {hr:r,map};
+  }
+  return null;
+}
+/* Parsing con mappatura colonne esplicita: hr=-1 legge dalla prima riga (nessuna intestazione) */
+function parseScheMapped(rows,hr,map){
   const agg=new Map();let n=0,skip=0;
   const clean=s=>String(s||'').replace(/\b(ft|fatt|fattura|fatture|nr|n|num|del|rif|nc|nota|credito|acquisto|acquisti|vendita|pagamento|saldo|acconto|reg|ns|vs|doc)\b\.?/gi,' ').replace(/[\d/.\-]+/g,' ').replace(/\s+/g,' ').trim();
   for(let r=hr+1;r<rows.length;r++){const row=rows[r];if(!row)continue;
@@ -1173,6 +1177,30 @@ function parseSchede(rows){
     const e=agg.get(k)||{a:anno,c:code,p:piva,nm:nome,k:0,i:0};e.k++;e.i=r2(e.i+imp);agg.set(k,e);n++;
   }
   return {list:[...agg.values()],n,skip};
+}
+function parseSchede(rows){const h=detectSchedeHeader(rows);if(!h)throw new Error('Serve almeno una colonna Conto (e una tra Controparte, Partita IVA o Causale) nell\'intestazione');return parseScheMapped(rows,h.hr,h.map);}
+/* Mappatura manuale colonne quando l'intestazione non è riconosciuta (punto 5) */
+let SCHE_MAP=null;
+function openScheMapModal(name,rows){
+  SCHE_MAP={rows};
+  const ncol=Math.max(1,...rows.slice(0,15).map(r=>(r||[]).length));
+  const colOpt=sel=>`<option value="-1">—</option>`+Array.from({length:ncol},(_,i)=>`<option value="${i}" ${i===sel?'selected':''}>Colonna ${i+1}</option>`).join('');
+  const prev=rows.slice(0,6).map(r=>`<tr>${Array.from({length:ncol},(_,i)=>`<td class="small">${esc(String((r||[])[i]??'').slice(0,24))}</td>`).join('')}</tr>`).join('');
+  openModal(`<h2>Intestazione non riconosciuta — "${esc(name)}"</h2><p class="sub">Non ho trovato una riga di intestazione con la colonna Conto. Indica a mano quali colonne usare: le righe vengono lette dall'inizio, senza saltare intestazioni.</p>
+   <div class="tw" style="max-height:190px;margin-bottom:12px"><table><tbody>${prev||'<tr><td class="small">Foglio vuoto</td></tr>'}</tbody></table></div>
+   <div class="formgrid">
+     <label>Conto (obbligatorio)<select id="smConto">${colOpt(-1)}</select></label>
+     <label>Controparte / Ragione sociale<select id="smCp">${colOpt(-1)}</select></label>
+     <label>Partita IVA<select id="smPiva">${colOpt(-1)}</select></label>
+     <label>Causale / Descrizione<select id="smCaus">${colOpt(-1)}</select></label>
+     <label>Anno<select id="smAnno">${colOpt(-1)}</select></label>
+     <label>Data<select id="smData">${colOpt(-1)}</select></label>
+     <label>Dare<select id="smDare">${colOpt(-1)}</select></label>
+     <label>Avere<select id="smAvere">${colOpt(-1)}</select></label>
+     <label>Importo / Saldo<select id="smImp">${colOpt(-1)}</select></label>
+   </div>
+   <p class="small">Serve la colonna Conto e almeno una tra Controparte, Partita IVA o Causale. Per gli importi: Importo/Saldo, oppure Dare e Avere. L'anno può venire da una colonna Anno o Data.</p>
+   <div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="scheMapOk">Importa con questa mappatura</button></div>`);
 }
 async function readWb(file){const buf=await file.arrayBuffer();return XLSX.read(buf,{type:'array',cellDates:true})}
 let XLS_MODE='';
@@ -1208,8 +1236,11 @@ async function onXls(file){
         <div class="formgrid"><label>Bilancio aggiornato al mese (per un bilancio in corso d'anno)<select id="bilUpTo"><option value="0">Anno intero (consuntivo)</option>${MESI.map((mn,i)=>`<option value="${i+1}">${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('')}</select></label></div>
         <div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Importa</button></div>`);
     }else if(XLS_MODE==='schede'){
-      let all={list:[],n:0,skip:0};
-      for(const n of wb.SheetNames){try{const p=parseSchede(sheetRows(wb.Sheets[n]));all.list.push(...p.list);all.n+=p.n;all.skip+=p.skip}catch(e){if(wb.SheetNames.length===1)throw e}}
+      let all={list:[],n:0,skip:0};let needMap=null;
+      for(const n of wb.SheetNames){const rows=sheetRows(wb.Sheets[n]);const hdr=detectSchedeHeader(rows);
+        if(hdr){const p=parseScheMapped(rows,hdr.hr,hdr.map);all.list.push(...p.list);all.n+=p.n;all.skip+=p.skip}
+        else if(!needMap&&rows.some(r=>(r||[]).some(v=>v!=null&&v!=='')))needMap={name:n,rows}}
+      if(!all.n&&needMap){openScheMapModal(needMap.name,needMap.rows);return}
       if(!all.n)throw new Error('Nessuna registrazione su conti economici riconosciuta');
       const yrs=[...new Set(all.list.map(r=>r.a))].sort();
       PENDING=()=>{S.schede=S.schede.filter(r=>!yrs.includes(+r.a)).concat(all.list);classifyAll();dirty();closeModal();render();toast('Schede contabili importate')};
@@ -1338,6 +1369,14 @@ async function act(a,e){
     case 'pickBil':XLS_MODE='bil';$('#fileXls').click();break;
     case 'pickSchede':XLS_MODE='schede';$('#fileXls').click();break;
     case 'pendingOk':if(PENDING)PENDING();break;
+    case 'scheMapOk':{if(!SCHE_MAP)return;const g=id=>+($('#'+id).value);const map={conto:g('smConto'),cp:g('smCp'),piva:g('smPiva'),caus:g('smCaus'),anno:g('smAnno'),data:g('smData'),dare:g('smDare'),avere:g('smAvere'),imp:g('smImp')};
+      if(map.conto<0)return toast('Indica la colonna Conto');
+      if(map.piva<0&&map.cp<0&&map.caus<0)return toast('Serve Controparte, Partita IVA o Causale');
+      const p=parseScheMapped(SCHE_MAP.rows,-1,map);
+      if(!p.n)return toast('Nessuna registrazione riconosciuta: controlla la colonna Conto e che i conti siano nel piano dei conti');
+      const yrs=[...new Set(p.list.map(r=>r.a))].sort();
+      PENDING=()=>{S.schede=S.schede.filter(r=>!yrs.includes(+r.a)).concat(p.list);classifyAll();dirty();closeModal();render();toast('Schede contabili importate')};
+      openModal(`<h2>Schede contabili (mappatura manuale)</h2><p class="sub">${p.n} registrazioni su conti economici, anni ${yrs.join(', ')}. ${p.skip} righe ignorate. Le schede degli stessi anni già caricate vengono sostituite.</p><div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Importa</button></div>`);break}
     case 'tgl':{const kk=a.dataset.k;UI.ric.open.has(kk)?UI.ric.open.delete(kk):UI.ric.open.add(kk);render();break}
     case 'ricMode':UI.ric.mode=a.dataset.m;render();break;
     case 'ricOpenAll':{const ids=[...CATS.map(c=>c.id),'NC','V','F','D','I'];const all=ids.every(i=>UI.ric.open.has(UI.ric.mode+i));ids.forEach(i=>all?UI.ric.open.delete(UI.ric.mode+i):UI.ric.open.add(UI.ric.mode+i));render();break}
