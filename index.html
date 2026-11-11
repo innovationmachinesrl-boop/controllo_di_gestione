@@ -220,6 +220,7 @@ tr.det td{background:#FAFCFD;font-size:12.5px}
       <button data-v="fatture">Fatture</button>
       <button data-v="controparti">Controparti</button>
       <button data-v="validazione">Validazione</button>
+      <button data-v="parametristica">Parametristica</button>
       <button data-v="impostazioni">Impostazioni</button>
     </nav>
     <div class="foot"><div id="savedSide"></div><p><button id="lockBtn" type="button">Blocca</button></p></div>
@@ -359,10 +360,11 @@ async function persist(){
 function updSaved(){const s=lastSaved?('Salvato alle '+lastSaved.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})):'';const a=$('#savedSide');if(a)a.textContent=s;const b=$('.saved');if(b)b.textContent=s}
 
 function migrate(s){
-  s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true},s.settings||{});
-  s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];s.bilUpTo=s.bilUpTo||{};
+  s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true,persMese:0},s.settings||{});
+  s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];s.bilUpTo=s.bilUpTo||{};s.personale=s.personale||[];
   for(const c of Object.values(s.conti)){if(c.pd==null)c.pd=0;if(c.fv==null)c.fv='';if(c.mai==null)c.mai=false;}
   for(const f of s.fatture){if(f.compAnno==null)f.compAnno=f.anno;if(f.compMese==null)f.compMese=f.mese;}
+  if(s.personale.length)s.conti['PERS-PARAM']={code:'PERS-PARAM',desc:'Costo del personale (parametristica)',cat:'PERS',fv:'F',pd:0,mai:true};else delete s.conti['PERS-PARAM'];
   return s;
 }
 
@@ -683,12 +685,23 @@ const fMese=f=>f.compMese!=null?+f.compMese:f.mese;
 function invYears(){return [...new Set(S.fatture.filter(f=>!f.escluso).map(f=>fAnno(f)))].sort((a,b)=>a-b)}
 function mesiCoperti(y){let m=0;for(const f of S.fatture)if(fAnno(f)===y&&!f.escluso&&fMese(f)>m)m=fMese(f);return m}
 function lastDate(y){let d='';for(const f of S.fatture)if(fAnno(f)===y&&!f.escluso&&f.data>d)d=f.data;return d}
+/* Parametristica personale (punto 6): quota maturata fino al mese di riferimento */
+const GG_MESE=21.67; // giorni lavorativi medi al mese, per convertire un costo giornaliero
+function persMese(y){const pm=+(S.settings&&S.settings.persMese)||0;return pm>0?pm:(mesiCoperti(y)||12);}
+function persTotalPerson(p,y){
+  const ref=persMese(y);const me=p.tipo==='anno'?(+p.costo||0)/12:p.tipo==='giorno'?(+p.costo||0)*GG_MESE:(+p.costo||0);
+  let months=0;for(let mm=1;mm<=ref;mm++){const ym=y*100+mm;const dal=p.dal?(+p.dal.slice(0,4)*100+ +p.dal.slice(5,7)):null;const al=p.al?(+p.al.slice(0,4)*100+ +p.al.slice(5,7)):null;if(dal!=null&&ym<dal)continue;if(al!=null&&ym>al)continue;months++;}
+  return r2(me*months);
+}
+function persTotal(y){let t=0;for(const p of (S.personale||[]))t+=persTotalPerson(p,y);return r2(t);}
+function ensurePersAcc(){if((S.personale||[]).length)S.conti['PERS-PARAM']={code:'PERS-PARAM',desc:'Costo del personale (parametristica)',cat:'PERS',fv:'F',pd:0,mai:true};else delete S.conti['PERS-PARAM'];}
 function fatVals(y,stime){
   const v={},est={};
   for(const f of S.fatture){if(fAnno(f)!==y||f.escluso||!f.conto)continue;v[f.conto]=(v[f.conto]||0)+f.operativo}
-  const m=mesiCoperti(y);let ly=null;
+  const m=mesiCoperti(y);let ly=null;const hasPers=(S.personale||[]).length>0;
   if(stime&&m){const ys=bilYears().filter(x=>x<y);ly=ys.length?ys[ys.length-1]:null;
-    if(ly){for(const [c,val] of Object.entries(bilVals(ly))){if(S.conti[c]?.mai&&val&&!['ONS','PRS'].includes(S.conti[c].cat)){v[c]=(v[c]||0)+val*m/12;est[c]=true}}}}
+    if(ly){for(const [c,val] of Object.entries(bilVals(ly))){const k=S.conti[c];if(k&&k.mai&&val&&!['ONS','PRS'].includes(k.cat)){if(k.cat==='PERS'&&hasPers)continue;v[c]=(v[c]||0)+val*m/12;est[c]=true}}}
+    if(hasPers){const pt=persTotal(y);if(pt){v['PERS-PARAM']=(v['PERS-PARAM']||0)+pt;est['PERS-PARAM']=true}}}
   return {v,est,mesi:m,ly};
 }
 function catTotals(v){const t={};for(const [c,val] of Object.entries(v)){const k=S.conti[c]?.cat||'NC';t[k]=(t[k]||0)+val}return t}
@@ -751,7 +764,7 @@ const IMP_BTN='<button class="btn pri" data-act="pickInv">Importa fatture</butto
 function render(){
   $$('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===UI.view?'page':'false'));
   const v=$('#view');
-  const f={cruscotto:vCruscotto,riclass:vRiclass,fatture:vFatture,controparti:vControparti,validazione:vValidazione,impostazioni:vImpostazioni}[UI.view];
+  const f={cruscotto:vCruscotto,riclass:vRiclass,fatture:vFatture,controparti:vControparti,validazione:vValidazione,parametristica:vParametristica,impostazioni:vImpostazioni}[UI.view];
   v.innerHTML=f();updSaved();
 }
 
@@ -1036,6 +1049,27 @@ function vValidazione(){
     ['Copertura ricavi','Tipicamente oltre il 95%',cov.cr!=null&&cov.cr>=.95,pct(cov.cr)],
   ];
   h+=`<div class="card"><h2>Criteri di accettazione</h2><div class="tw"><table><thead><tr><th>Verifica</th><th>Soglia</th><th class="n">Esito</th><th></th></tr></thead><tbody>${crit.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td><td class="n">${c[3]}</td><td class="${c[2]?'pos':'neg'}">${c[2]?'Superata':'Da verificare'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  return h;
+}
+
+/* ---------- Parametristica personale ---------- */
+function vParametristica(){
+  const P=S.personale||[];const ys=invYears();const Y=ys.length?ys[ys.length-1]:new Date().getFullYear();
+  let h=pageTop('Parametristica',"Costo del personale a libro paga. La quota maturata fino al mese di riferimento sostituisce la stima del Costo del personale nell'anno in corso; i collaboratori a fattura restano conteggiati dalle fatture.");
+  const mSel=`<select data-act="persMese"><option value="0" ${!(+S.settings.persMese)?'selected':''}>Automatico (mesi coperti dalle fatture)</option>${MESI.map((mn,i)=>`<option value="${i+1}" ${(+S.settings.persMese)===i+1?'selected':''}>${mn.charAt(0).toUpperCase()+mn.slice(1)}</option>`).join('')}</select>`;
+  h+=`<div class="card"><h2>Mese di riferimento</h2><p class="sub">Fino a quale mese dell'anno in corso calcolare la quota: a "novembre" si contano gennaio–novembre. In automatico segue i mesi coperti dalle fatture.</p><div class="tools"><label>Mese di riferimento ${mSel}</label><span class="small">Anno in corso ${Y}: quota calcolata fino al mese ${persMese(Y)} (${MESI[persMese(Y)-1]})</span></div></div>`;
+  h+=`<div class="card"><h2>Persone</h2><p class="sub">Per ogni persona: costo e base (mensile, giornaliera o annuale) ed eventuale periodo di attività (dal/al). Il costo giornaliero è convertito in mensile su ${String(GG_MESE).replace('.',',')} giorni lavorativi medi.</p>
+   <div class="tw"><table><thead><tr><th>Nome</th><th>Base</th><th class="n">Costo (€)</th><th>Dal</th><th>Al</th><th class="n">Quota ${Y}</th><th></th></tr></thead><tbody>
+   ${P.map((p,i)=>`<tr><td><input type="text" data-pers="${i}" data-k="nome" value="${esc(p.nome||'')}" placeholder="Nome" style="min-width:150px"></td>
+     <td><select data-pers="${i}" data-k="tipo"><option value="mese" ${p.tipo==='mese'?'selected':''}>Mensile</option><option value="giorno" ${p.tipo==='giorno'?'selected':''}>Giornaliera</option><option value="anno" ${p.tipo==='anno'?'selected':''}>Annuale</option></select></td>
+     <td class="n"><input type="number" step="0.01" data-pers="${i}" data-k="costo" value="${p.costo!=null?p.costo:''}" style="width:120px"></td>
+     <td><input type="month" data-pers="${i}" data-k="dal" value="${esc(p.dal||'')}"></td>
+     <td><input type="month" data-pers="${i}" data-k="al" value="${esc(p.al||'')}"></td>
+     <td class="n">${eur2(persTotalPerson(p,Y))} €</td>
+     <td><button class="btn ghost danger" data-act="delPers" data-i="${i}">Rimuovi</button></td></tr>`).join('')||'<tr><td colspan="7" class="small">Nessuna persona inserita: la stima del personale resta a quota sull\'ultimo bilancio (comportamento attuale).</td></tr>'}
+   </tbody></table></div><p><button class="btn" data-act="addPers">Aggiungi persona</button></p></div>`;
+  h+=`<div class="card"><h2>Quota del personale usata nell'anno in corso</h2><dl class="kv"><dt>Anno</dt><dd>${Y}</dd><dt>Fino al mese</dt><dd>${persMese(Y)} (${MESI[persMese(Y)-1]})</dd><dt>Totale parametristica</dt><dd><b>${eur2(persTotal(Y))} €</b></dd></dl>
+   <p class="small">${P.length?'Questo valore sostituisce la stima generica del Costo del personale (parte a libro paga) nel cruscotto, nel riclassificato e nella validazione dell\'anno in corso, sotto la voce "Costo del personale (parametristica)".':'Senza persone inserite, il tool usa la stima a quota sull\'ultimo bilancio.'}</p></div>`;
   return h;
 }
 
@@ -1339,7 +1373,9 @@ function onChange(t){
     setPath(t.dataset.set,v);rerunAndRender();return}
   if(t.dataset.utile){S.utile[t.dataset.utile]=t.value===''?null:parseFloat(t.value);dirty();return}
   if(t.dataset.bilupto){const y=+t.dataset.bilupto;const m=+t.value;if(m)S.bilUpTo[y]=m;else delete S.bilUpTo[y];dirty();render();return}
+  if(act==='persMese'){S.settings.persMese=+t.value;dirty();render();return}
   if(t.dataset.socio!=null){S.soci[+t.dataset.socio][t.dataset.k]=t.value;rerunAndRender();return}
+  if(t.dataset.pers!=null){const p=S.personale[+t.dataset.pers];p[t.dataset.k]=t.dataset.k==='costo'?(parseFloat(t.value)||0):t.value;dirty();render();return}
   if(t.dataset.pc){const code=t.closest('tr').dataset.code;const c=S.conti[code];const k=t.dataset.pc;
     if(k==='pd')c.pd=Math.max(0,Math.min(100,parseFloat(t.value)||0))/100;else if(k==='mai')c.mai=t.checked;else c[k]=t.value;
     if(k==='cat'&&!CAT[c.cat]?.op){c.fv='';}else if(k==='cat'&&!c.fv)c.fv='F';
@@ -1398,6 +1434,8 @@ async function act(a,e){
     case 'expFat':expFat();break;case 'expBil':expBil();break;case 'expSt':expSt();break;case 'expXlsx':expXlsx();break;
     case 'addSocio':S.soci.push({nome:'',piva:''});dirty();render();break;
     case 'delSocio':S.soci.splice(+a.dataset.i,1);rerunAndRender();break;
+    case 'addPers':S.personale.push({id:uid(),nome:'',tipo:'mese',costo:0,dal:'',al:''});ensurePersAcc();dirty();render();break;
+    case 'delPers':S.personale.splice(+a.dataset.i,1);ensurePersAcc();rerunAndRender();break;
     case 'delRett':S.rett=S.rett.filter(r=>r.id!==a.dataset.id);dirty();render();break;
     case 'addRett':{const opts=Object.values(S.conti).sort((x,y)=>x.code.localeCompare(y.code)).map(c=>`<option value="${esc(c.code)}">${esc(c.code)} ${esc(c.desc)}</option>`).join('');
       openModal(`<h2>Nuova rettifica gestionale</h2><div class="formgrid"><label>Anno<select id="rtY">${bilYears().map(y=>`<option>${y}</option>`).join('')}</select></label><label>Importo (€)<input type="number" step="0.01" id="rtI"></label><label>Da conto<select id="rtD">${opts}</select></label><label>A conto<select id="rtA">${opts}</select></label><label style="grid-column:1/-1">Nota<input type="text" id="rtN"></label></div><div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="rettOk">Aggiungi</button></div>`);break}
