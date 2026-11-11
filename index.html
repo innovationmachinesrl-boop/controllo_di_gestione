@@ -202,6 +202,17 @@ tr.det td{background:#FAFCFD;font-size:12.5px}
 .check{display:inline-flex;gap:6px;align-items:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{aside,.actions,.tools{display:none}#app{display:block}}
+/* Scadenzario (punto 8) */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.cal-h{font-weight:600;color:var(--muted);font-size:12px;text-align:center;padding:4px 0}
+.cal-d{min-height:86px;border:1px solid var(--line);border-radius:8px;padding:4px;background:var(--card);overflow:hidden}
+.cal-d.empty{border:none;background:transparent}
+.cal-d.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.cal-n{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:2px}
+.cal-e{font-size:11px;border-radius:4px;padding:1px 4px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
+.cal-e.in{background:var(--pos)}
+.cal-e.out{background:var(--neg)}
+@media (max-width:720px){.cal{gap:3px}.cal-d{min-height:58px;padding:2px}.cal-e{font-size:10px}}
 </style>
 </head>
 <body>
@@ -223,6 +234,7 @@ tr.det td{background:#FAFCFD;font-size:12.5px}
       <button data-v="cruscotto">Cruscotto</button>
       <button data-v="riclass">Riclassificato</button>
       <button data-v="fatture">Fatture</button>
+      <button data-v="scadenzario">Scadenzario</button>
       <button data-v="controparti">Controparti</button>
       <button data-v="validazione">Validazione</button>
       <button data-v="parametristica">Parametristica</button>
@@ -368,7 +380,7 @@ function migrate(s){
   s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true,persMese:0},s.settings||{});
   s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];s.bilUpTo=s.bilUpTo||{};s.personale=s.personale||[];
   for(const c of Object.values(s.conti)){if(c.pd==null)c.pd=0;if(c.fv==null)c.fv='';if(c.mai==null)c.mai=false;}
-  for(const f of s.fatture){if(f.compAnno==null)f.compAnno=f.anno;if(f.compMese==null)f.compMese=f.mese;}
+  for(const f of s.fatture){if(f.compAnno==null)f.compAnno=f.anno;if(f.compMese==null)f.compMese=f.mese;if(f.scad==null)f.scad=[];}
   if(s.personale.length)s.conti['PERS-PARAM']={code:'PERS-PARAM',desc:'Costo del personale (parametristica)',cat:'PERS',fv:'F',pd:0,mai:true};else delete s.conti['PERS-PARAM'];
   return s;
 }
@@ -617,7 +629,8 @@ function parseFE(xml){
     const righe=LA(b,'DettaglioLinee').map(l=>({d:TX(l,'Descrizione').replace(/\s+/g,' ').slice(0,200),t:parseIt(TX(l,'PrezzoTotale'))||0}));
     const riep=LA(b,'DatiRiepilogo');
     let imp=riep.length?riep.reduce((a,r)=>a+(parseIt(TX(r,'ImponibileImporto'))||0),0):righe.reduce((a,r)=>a+r.t,0);
-    return {tipo:TX(g,'TipoDocumento'),data:TX(g,'Data'),numero:TX(g,'Numero'),totale:parseIt(TX(g,'ImportoTotaleDocumento')),imp:r2(imp),righe:righe.slice(0,40)};
+    const scad=[];for(const dp of LA(b,'DatiPagamento'))for(const dt of LA(dp,'DettaglioPagamento')){const ds=TX(dt,'DataScadenzaPagamento');const im=parseIt(TX(dt,'ImportoPagamento'));if(ds)scad.push({data:String(ds).slice(0,10),importo:im})}
+    return {tipo:TX(g,'TipoDocumento'),data:TX(g,'Data'),numero:TX(g,'Numero'),totale:parseIt(TX(g,'ImportoTotaleDocumento')),imp:r2(imp),righe:righe.slice(0,40),scad};
   })};
 }
 async function readEntries(name,bytes,acc,depth=0){
@@ -652,6 +665,8 @@ async function readEntries(name,bytes,acc,depth=0){
     KEYS.add(key);
     const anno=+d.data.slice(0,4),mese=+d.data.slice(5,7);
     const f={id:uid(),key,dir,tipo,data:d.data,anno,mese,compAnno:anno,compMese:mese,numero:d.numero,cpPiva,cpPaese:cp.paese||'',cpNome:cp.nome,cpNorm:normName(cp.nome),imponibile:imp,capex:0,operativo:imp,righe,conto:null,sl:null,conf:null,fonte:'',confermata:false,escluso:false,motivo:'',file:name.slice(-160),imp_at:new Date().toISOString().slice(0,10)};
+    f.scad=(d.scad||[]).filter(s=>s.data).map(s=>({id:uid(),data:s.data,importo:s.importo!=null?r2(s.importo):null,stato:''}));
+    if(f.scad.length===1&&f.scad[0].importo==null)f.scad[0].importo=r2(Math.abs(d.totale||d.imp||0));
     if(tipo==='TD16'){f.escluso=true;f.motivo='Integrazione reverse charge interno: il costo è già nella fattura del fornitore'}
     S.fatture.push(f);acc.nuove++;acc.nuoveP+=dir==='P'?1:0;
   }
@@ -681,7 +696,7 @@ async function importInvoices(files){
 }
 
 /* ============ Calcoli ============ */
-const UI={view:'cruscotto',ric:{mode:'ges',open:new Set(),pct:true,fatAll:false,mat:null},fat:{anno:'',dir:'',sl:'',cat:'',comp:'',q:'',page:0,open:null},val:{anno:null},cp:{q:''},pc:{q:''},cru:{init:false,aY:null,aM1:1,aM2:12,cmp:false,bY:null,bM1:1,bM2:12}};
+const UI={view:'cruscotto',ric:{mode:'ges',open:new Set(),pct:true,fatAll:false,mat:null},fat:{anno:'',dir:'',sl:'',cat:'',comp:'',q:'',page:0,open:null},val:{anno:null},cp:{q:''},pc:{q:''},cru:{init:false,aY:null,aM1:1,aM2:12,cmp:false,bY:null,bM1:1,bM2:12},scad:{ym:''}};
 /* Competenza contabile (punto 2): anno/mese di competenza, default = data documento.
    Usati da TUTTI i calcoli di periodo (andamento, riclassificato da fatture, copertura).
    La classificazione (buildStorico/classifyAll) resta volutamente sulla data documento. */
@@ -769,7 +784,7 @@ const IMP_BTN='<button class="btn pri" data-act="pickInv">Importa fatture</butto
 function render(){
   $$('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===UI.view?'page':'false'));
   const v=$('#view');
-  const f={cruscotto:vCruscotto,riclass:vRiclass,fatture:vFatture,controparti:vControparti,validazione:vValidazione,parametristica:vParametristica,impostazioni:vImpostazioni}[UI.view];
+  const f={cruscotto:vCruscotto,riclass:vRiclass,fatture:vFatture,scadenzario:vScadenzario,controparti:vControparti,validazione:vValidazione,parametristica:vParametristica,impostazioni:vImpostazioni}[UI.view];
   v.innerHTML=f();updSaved();
 }
 
@@ -975,6 +990,42 @@ function vFatture(){
       <p><button class="btn" data-act="excl">${f.escluso?'Includi di nuovo':'Escludi dal calcolo'}</button></p></div></div></td></tr>`;
   }
   h+=`</tbody></table></div><div class="pager">Pagina ${F.page+1} di ${pages} <button class="btn" data-act="pg" data-d="-1" ${F.page<=0?'disabled':''}>Precedente</button><button class="btn" data-act="pg" data-d="1" ${F.page>=pages-1?'disabled':''}>Successiva</button></div>`;
+  return h;
+}
+
+/* ---------- Scadenzario ---------- */
+function scadEvents(){
+  const ev=[];
+  for(const f of S.fatture){if(f.escluso)continue;for(const s of (f.scad||[])){if(!s.data)continue;ev.push({fid:f.id,sid:s.id,data:s.data,importo:s.importo||0,dir:f.dir,cp:f.cpNome,num:f.numero,stato:s.stato||'',manuale:!!s.manuale})}}
+  return ev;
+}
+function vScadenzario(){
+  const SC=UI.scad;if(!SC.ym){const d=new Date();SC.ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+  const yy=+SC.ym.slice(0,4),mm=+SC.ym.slice(5,7);
+  const ev=scadEvents().filter(e=>e.data.slice(0,7)===SC.ym);
+  const byDay={};for(const e of ev){const d=+e.data.slice(8,10);(byDay[d]=byDay[d]||[]).push(e)}
+  let wd=new Date(yy,mm-1,1).getDay();wd=(wd===0?6:wd-1);
+  const ndays=new Date(yy,mm,0).getDate();
+  const todayStr=new Date().toISOString().slice(0,10);
+  const totA=ev.filter(e=>e.dir==='A').reduce((a,e)=>a+e.importo,0),totP=ev.filter(e=>e.dir==='P').reduce((a,e)=>a+e.importo,0);
+  let h=pageTop('Scadenzario','Scadenze di pagamento ricavate dalle fatture elettroniche. Verde: incassi da clienti (attive). Rosso: pagamenti a fornitori (passive).',IMP_BTN);
+  const dows=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];
+  h+=`<div class="card"><div class="tools"><button class="btn" data-act="scadPrev">‹ Mese prec.</button><strong style="min-width:150px;text-align:center">${MESI[mm-1].charAt(0).toUpperCase()+MESI[mm-1].slice(1)} ${yy}</strong><button class="btn" data-act="scadNext">Mese succ. ›</button>
+    <span class="small">Incassi attesi <b style="color:var(--pos)">${eur2(totA)} €</b> · Pagamenti attesi <b style="color:var(--neg)">${eur2(totP)} €</b></span></div>
+   <div class="cal">${dows.map(d=>`<div class="cal-h">${d}</div>`).join('')}
+   ${Array.from({length:wd},()=>'<div class="cal-d empty"></div>').join('')}
+   ${Array.from({length:ndays},(_,i)=>{const d=i+1;const ds=`${SC.ym}-${String(d).padStart(2,'0')}`;const es=byDay[d]||[];
+     return `<div class="cal-d${ds===todayStr?' today':''}"><div class="cal-n">${d}</div>${es.map(e=>`<div class="cal-e ${e.dir==='A'?'in':'out'}" title="${esc(e.cp)} · fatt. n. ${esc(e.num)} · ${eur2(e.importo)} €${e.manuale?' · scadenza manuale':''}">${eur(e.importo)} ${esc((e.cp||'').slice(0,16))}</div>`).join('')}</div>`}).join('')}
+   </div></div>`;
+  const noScad=S.fatture.filter(f=>!f.escluso&&(!f.scad||!f.scad.length));
+  h+=`<div class="card"><h2>Da completare a mano (${noScad.length})</h2><p class="sub">Fatture senza una scadenza di pagamento esplicita nel file: la scadenza non viene inventata. Aggiungila a mano quando serve (lo stato "pagato/da pagare" sarà confrontato in futuro con i movimenti bancari).</p>`;
+  if(!noScad.length)h+='<p class="small">Tutte le fatture non escluse hanno almeno una scadenza.</p>';
+  else h+=`<div class="tw" style="max-height:360px"><table><thead><tr><th>Documento</th><th>Controparte</th><th class="n">Totale</th><th>Scadenza da aggiungere</th><th></th></tr></thead><tbody>
+    ${noScad.slice(0,200).map(f=>`<tr data-id="${f.id}"><td style="white-space:nowrap">${f.data.split('-').reverse().join('/')}<br><span class="small">n. ${esc(f.numero)} · ${f.dir==='A'?'attiva':'passiva'}</span></td><td>${esc(f.cpNome)}</td><td class="n">${eur2(f.totale!=null?f.totale:f.imponibile)}</td>
+      <td><input type="date" data-sk="data" value="${esc(f.data)}"> <input type="number" step="0.01" data-sk="importo" value="${r2(Math.abs(f.totale!=null?f.totale:f.imponibile))}" style="width:110px"></td>
+      <td><button class="btn sm" data-act="addScad">Aggiungi</button></td></tr>`).join('')}
+    </tbody></table></div>${noScad.length>200?'<p class="small">Mostrate le prime 200 di '+noScad.length+'.</p>':''}`;
+  h+=`</div>`;
   return h;
 }
 
@@ -1292,8 +1343,8 @@ let PENDING=null;
 
 /* ---------- Export ---------- */
 function expFat(){
-  const rows=[['fattura_id','azienda_id','anno','tipo','data','numero','direzione','controparte_piva','controparte_nome','importo','beni_strumentali','importo_operativo','conto','descrizione_conto','categoria','sottolivello','confidenza','fonte','esclusa','motivo','file','competenza_anno','competenza_mese']];
-  for(const f of S.fatture)rows.push([f.id,S.azienda.piva,f.anno,f.tipo,f.data,f.numero,f.dir==='A'?'attiva':'passiva',f.cpPiva,f.cpNorm,f.imponibile,f.capex,f.operativo,f.conto,S.conti[f.conto]?.desc||'',catName(S.conti[f.conto]?.cat),f.sl==='M'?'manuale':f.sl,f.conf!=null?r2(f.conf):'',f.fonte,f.escluso?'si':'',f.motivo,f.file,fAnno(f),fMese(f)]);
+  const rows=[['fattura_id','azienda_id','anno','tipo','data','numero','direzione','controparte_piva','controparte_nome','importo','beni_strumentali','importo_operativo','conto','descrizione_conto','categoria','sottolivello','confidenza','fonte','esclusa','motivo','file','competenza_anno','competenza_mese','scadenze']];
+  for(const f of S.fatture)rows.push([f.id,S.azienda.piva,f.anno,f.tipo,f.data,f.numero,f.dir==='A'?'attiva':'passiva',f.cpPiva,f.cpNorm,f.imponibile,f.capex,f.operativo,f.conto,S.conti[f.conto]?.desc||'',catName(S.conti[f.conto]?.cat),f.sl==='M'?'manuale':f.sl,f.conf!=null?r2(f.conf):'',f.fonte,f.escluso?'si':'',f.motivo,f.file,fAnno(f),fMese(f),(f.scad||[]).map(s=>s.data+'='+r2(s.importo||0)).join(' | ')]);
   download('base_dati_fatture.csv',toCSV(rows),'text/csv');
 }
 function expBil(){
@@ -1426,6 +1477,8 @@ async function act(a,e){
     case 'excl':f.escluso=!f.escluso;f.motivo=f.escluso?'Esclusa a mano':'';rerunAndRender();break;
     case 'pg':UI.fat.page+=+a.dataset.d;render();break;
     case 'valY2':UI.val.anno=+a.dataset.y;render();break;
+    case 'scadPrev':case 'scadNext':{const yy=+UI.scad.ym.slice(0,4),mm=+UI.scad.ym.slice(5,7);const d=new Date(yy,mm-1+(k==='scadNext'?1:-1),1);UI.scad.ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render();break}
+    case 'addScad':{if(!f)break;const dt=tr.querySelector('[data-sk="data"]').value;const im=parseFloat(tr.querySelector('[data-sk="importo"]').value)||0;if(!dt)return toast('Indica la data di scadenza');(f.scad=f.scad||[]).push({id:uid(),data:dt,importo:r2(im),stato:'',manuale:true});dirty();render();break}
     case 'confAll':{const l=filteredInv().filter(x=>!x.confermata&&!x.escluso);if(!l.length)return toast('Nessuna fattura da confermare');
       PENDING=()=>{l.forEach(x=>{x.confermata=true;x.sl='M';x.fonte='Confermato a mano ('+x.fonte+')'});closeModal();rerunAndRender()};
       openModal(`<h2>Confermare ${l.length} fatture?</h2><p class="sub">Le conferme alimentano lo storico controparti. Per gli anni di test non entrano nel test, così il confronto resta pulito.</p><div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="pendingOk">Conferma</button></div>`);break}
