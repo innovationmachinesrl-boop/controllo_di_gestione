@@ -1236,6 +1236,15 @@ function parseBilSheet(rows){
   const byCode={};for(const r of leaf){if(!byCode[r.code])byCode[r.code]={code:r.code,desc:r.desc,vals:r.vals.map(v=>v||0)};else r.vals.forEach((v,i)=>byCode[r.code].vals[i]+=v||0)}
   return {years,list:Object.values(byCode)};
 }
+/* PUNTO 9 (categorizzazione da schede) — NON implementato di proposito.
+   Verifica sui file reali del cliente (SCHEDE CONTABILI 2022/2023/2024/2025, stesso export
+   gestionale, 21 colonne): le colonne sono Conto, Descrizione conto, Controparte, Centro
+   imputazione, Data, Causale, Dare/Avere/Saldo. NON esiste una colonna "categoria/etichetta"
+   del riclassificato: la descrizione presente è il nome del conto, non la categoria del metodo.
+   Quindi oggi le schede restano fonte del solo storico controparte->conto (Fase 1).
+   Se un domani arriva un file con una vera colonna categoria, qui andrebbe: (1) aggiungerla a
+   detectSchedeHeader/mappatura manuale, (2) catturare l'etichetta sulla prima riga di ogni
+   conto, (3) proporla come categoria per i conti non classificati nel piano dei conti. */
 /* Rilevamento intestazione schede: cerca la riga con colonna Conto + almeno una controparte (punto 5) */
 function detectSchedeHeader(rows){
   for(let r=0;r<Math.min(rows.length,30);r++){const row=(rows[r]||[]).map(v=>String(v??'').toLowerCase().trim());
