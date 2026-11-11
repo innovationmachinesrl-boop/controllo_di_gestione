@@ -8,19 +8,24 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Palette cliente: modificare qui per allineare ai colori ufficiali Innovation Machine */
+/* Palette ufficiale Innovation Machine, estratta dal sito innovationmachine.it (tema
+   Elementor/Vamtam, nov 2026): ambra #F59E34 = accento del brand (header sticky, menu
+   attivo); taupe #796961 = testo/menu; near-black #141414; off-white #F5F5F1; grigio #F5F5F5.
+   Ruoli del tool mantenuti: --accent (ambra) resta riservata a stime e avvisi, perciò il
+   primario usa il marrone/taupe caldi del brand. Se il cliente fornisce codici diversi,
+   sostituire qui i valori esadecimali. */
 :root{
-  --brand:#0E3B5C;      /* blu istituzionale */
-  --brand-2:#2C6E91;    /* blu secondario */
-  --accent:#E8A33D;     /* ambra: stime e avvisi */
-  --ink:#17222E;
-  --muted:#5B6B7A;
-  --line:#D8DFE5;
-  --paper:#F2F5F7;
+  --brand:#5C4F49;      /* marrone caldo del brand (primario: barre, pulsanti, testata) */
+  --brand-2:#A2897D;    /* taupe chiaro (serie secondarie dei grafici) */
+  --accent:#F59E34;     /* ambra UFFICIALE del sito: stime e avvisi */
+  --ink:#1B1B1B;        /* testo near-black */
+  --muted:#796961;      /* taupe UFFICIALE: testo secondario */
+  --line:#E3DDD8;       /* divisori caldi chiari */
+  --paper:#F5F5F1;      /* off-white di pagina (ufficiale) */
   --card:#FFFFFF;
   --pos:#1F8A70;
   --neg:#B8433A;
-  --tint:#E8EFF4;
+  --tint:#F0EBE6;       /* tinta calda chiara (sfondi tenui) */
   --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   --font-c:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,"Segoe UI",Arial,sans-serif;
 }
@@ -836,14 +841,14 @@ function vCruscotto(){
     const sumM=(y,d,mm)=>S.fatture.filter(f=>fAnno(f)===y&&fMese(f)===mm&&f.dir===d&&!f.escluso).reduce((a,f)=>a+f.operativo,0);
     const inA=mm=>mm>=C.aM1&&mm<=C.aM2;
     const bLine=B?{name:`Ricavi ${esc(lblB)}`,color:css('--accent'),values:mon.map(mm=>(mm>=C.bM1&&mm<=C.bM2)?sumM(C.bY,'A',mm):null)}:null;
-    h+=`<div class="card"><h2>Mese per mese — ${C.aY}</h2><p class="sub">Imponibile per competenza, al netto di note di credito e beni strumentali. I mesi fuori dal periodo A non sono conteggiati.</p>${barChart({labels:MS,series:[{name:`Ricavi ${C.aY}`,color:css('--brand'),values:mon.map(mm=>inA(mm)?sumM(C.aY,'A',mm):0)},{name:`Costi ${C.aY}`,color:'#9DB6C9',values:mon.map(mm=>inA(mm)?sumM(C.aY,'P',mm):0)}],line:bLine})}</div>`;
+    h+=`<div class="card"><h2>Mese per mese — ${C.aY}</h2><p class="sub">Imponibile per competenza, al netto di note di credito e beni strumentali. I mesi fuori dal periodo A non sono conteggiati.</p>${barChart({labels:MS,series:[{name:`Ricavi ${C.aY}`,color:css('--brand'),values:mon.map(mm=>inA(mm)?sumM(C.aY,'A',mm):0)},{name:`Costi ${C.aY}`,color:'#C9BDB6',values:mon.map(mm=>inA(mm)?sumM(C.aY,'P',mm):0)}],line:bLine})}</div>`;
   }else{
     h+=`<div class="card"><div class="drop" data-drop><strong>Trascina qui le fatture elettroniche</strong>XML, P7M o archivi ZIP scaricati dal cassetto fiscale. Le fatture già presenti non vengono conteggiate due volte.</div></div>`;
   }
   const by=bilYears();
   if(by.length){
     const ks=by.map(y=>calc(catTotals(bilVals(y))));
-    h+=`<div class="card"><h2>Storico da bilancio</h2><p class="sub">Valore della produzione, EBITDA e utile del riclassificato, anno per anno.</p>${barChart({labels:by.map(String),series:[{name:'Valore della produzione',color:css('--brand'),values:ks.map(k=>k.vdp)},{name:'EBITDA',color:css('--brand-2'),values:ks.map(k=>k.ebitda)},{name:'Utile',color:'#9DB6C9',values:ks.map(k=>k.ut)}],h:220})}</div>
+    h+=`<div class="card"><h2>Storico da bilancio</h2><p class="sub">Valore della produzione, EBITDA e utile del riclassificato, anno per anno.</p>${barChart({labels:by.map(String),series:[{name:'Valore della produzione',color:css('--brand'),values:ks.map(k=>k.vdp)},{name:'EBITDA',color:css('--brand-2'),values:ks.map(k=>k.ebitda)},{name:'Utile',color:'#C9BDB6',values:ks.map(k=>k.ut)}],h:220})}</div>
       <div class="card"><h2>Quadratura con il bilancio</h2><p class="sub">Utile ricostruito dal riclassificato contro l'utile del bilancio.</p>${ledgerHtml()}</div>`;
   }
   for(const ty of (S.settings.anniTest||[])){const c=coverage(+ty);if(!c.n)continue;
