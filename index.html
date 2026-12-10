@@ -8,24 +8,22 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Palette ufficiale Innovation Machine, estratta dal sito innovationmachine.it (tema
-   Elementor/Vamtam, nov 2026): ambra #F59E34 = accento del brand (header sticky, menu
-   attivo); taupe #796961 = testo/menu; near-black #141414; off-white #F5F5F1; grigio #F5F5F5.
-   Ruoli del tool mantenuti: --accent (ambra) resta riservata a stime e avvisi, perciò il
-   primario usa il marrone/taupe caldi del brand. Se il cliente fornisce codici diversi,
-   sostituire qui i valori esadecimali. */
+/* Palette ufficiale Innovation Machine. Su richiesta del cliente (call 10/12/2026) il
+   PRIMARIO è l'ARANCIONE ufficiale #F59E34 (prima era il marrone, non gradito). Sulle
+   superfici arancioni (barra laterale, pulsanti, totali, accesso) il testo è SCURO per
+   leggibilità. Se il cliente fornisce codici diversi, sostituire qui i valori. */
 :root{
-  --brand:#5C4F49;      /* marrone caldo del brand (primario: barre, pulsanti, testata) */
-  --brand-2:#A2897D;    /* taupe chiaro (serie secondarie dei grafici) */
-  --accent:#F59E34;     /* ambra UFFICIALE del sito: stime e avvisi */
+  --brand:#F59E34;      /* ARANCIONE ufficiale: primario (barra, pulsanti, testata, totali) */
+  --brand-2:#DD7D1C;    /* arancione scuro: hover, gauge, serie secondarie */
+  --accent:#8A4B10;     /* marrone bruciato: indicatori attivi, focus, avvisi (su arancione) */
   --ink:#1B1B1B;        /* testo near-black */
-  --muted:#796961;      /* taupe UFFICIALE: testo secondario */
-  --line:#E3DDD8;       /* divisori caldi chiari */
-  --paper:#F5F5F1;      /* off-white di pagina (ufficiale) */
+  --muted:#6B5D54;      /* grigio-bruno caldo: testo secondario */
+  --line:#E6DED6;       /* divisori caldi chiari */
+  --paper:#FAF6F1;      /* off-white caldo di pagina */
   --card:#FFFFFF;
   --pos:#1F8A70;
   --neg:#B8433A;
-  --tint:#F0EBE6;       /* tinta calda chiara (sfondi tenui) */
+  --tint:#FCEFDD;       /* tinta arancio chiara (sfondi tenui/righe) */
   --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
   --font-c:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,"Segoe UI",Arial,sans-serif;
 }
@@ -38,20 +36,20 @@ button,input,select{font:inherit;color:inherit}
 [hidden]{display:none!important}
 
 /* Accesso */
-#lock{position:fixed;inset:0;display:grid;place-items:center;background:var(--brand);color:#fff;padding:24px}
+#lock{position:fixed;inset:0;display:grid;place-items:center;background:var(--brand);color:var(--ink);padding:24px}
 #lock form{width:min(380px,100%)}
 #lock .wm{font-family:var(--font-c);font-weight:600;font-size:34px;letter-spacing:-.01em;line-height:1.05;margin:0 0 6px}
 #lock .wm span{display:block;font-weight:500;font-size:16px;letter-spacing:0;opacity:.75;margin-top:8px;font-family:var(--font)}
 #lock label{display:block;margin:34px 0 6px;font-size:13px;opacity:.85}
-#lock input{width:100%;padding:11px 12px;border-radius:4px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff}
+#lock input{width:100%;padding:11px 12px;border-radius:4px;border:1px solid rgba(0,0,0,.25);background:rgba(255,255,255,.6);color:var(--ink)}
 #lock input:focus{outline:2px solid var(--accent);outline-offset:1px}
-#lock button{margin-top:14px;width:100%;padding:11px;border:0;border-radius:4px;background:#fff;color:var(--brand);font-weight:600;cursor:pointer}
-#lock .err{min-height:20px;margin-top:10px;color:#FFD8A8;font-size:13px}
+#lock button{margin-top:14px;width:100%;padding:11px;border:0;border-radius:4px;background:var(--ink);color:#fff;font-weight:600;cursor:pointer}
+#lock .err{min-height:20px;margin-top:10px;color:#7A1F17;font-weight:600;font-size:13px}
 #lock .grid{position:fixed;inset:0;pointer-events:none;opacity:.07;background-image:linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px);background-size:44px 44px}
 
 /* Struttura */
 #app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
-aside{background:var(--brand);color:#fff;padding:22px 0;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+aside{background:var(--brand);color:var(--ink);padding:22px 0;position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
 aside .wm{font-family:var(--font-c);font-weight:600;font-size:21px;line-height:1.1;padding:0 22px}
 aside .wm small{display:block;font-family:var(--font);font-weight:400;font-size:12px;opacity:.7;margin-top:6px}
 aside nav{margin-top:28px;display:flex;flex-direction:column}
@@ -70,7 +68,7 @@ main{min-width:0;padding:22px 30px 60px}
 
 .btn{border:1px solid var(--line);background:var(--card);padding:7px 12px;border-radius:4px;cursor:pointer;white-space:nowrap}
 .btn:hover{border-color:var(--brand-2)}
-.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--ink);font-weight:600}
 .btn.pri:hover{background:var(--brand-2)}
 .btn.ghost{background:transparent}
 .btn.danger{color:var(--neg)}
@@ -109,8 +107,8 @@ tr.cat.open td.lbl .tw-ic{transform:rotate(90deg)}
 tr.conto td{color:#33414F;font-size:12.5px;background:#FCFDFD}
 tr.conto td.lbl{padding-left:34px}
 tr.tot td{font-weight:600;background:var(--tint);border-top:1px solid #C9D6E0}
-tr.tot.final td{background:var(--brand);color:#fff}
-tr.tot.final td .p{color:#D5E2EC}
+tr.tot.final td{background:var(--brand);color:var(--ink)}
+tr.tot.final td .p{color:#7A4A12}
 tr.note td{font-size:12.5px;color:var(--muted)}
 td .p{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
 td.est,span.est{color:#9A6513}
@@ -119,13 +117,13 @@ td.est,span.est{color:#9A6513}
 .chip.l1{border-color:#A9D3C6;background:#EAF6F2;color:#145E4C}
 .chip.l2{border-color:#F0CF97;background:#FDF5E7;color:#7A4F0E}
 .chip.l3{border-color:#E7B4AE;background:#FBEDEB;color:#8A2F27}
-.chip.man{border-color:#B7C9D8;background:#EEF3F7;color:var(--brand)}
+.chip.man{border-color:#E7C79A;background:#FCEFDD;color:#8A4B10}
 .chip.ex{border-color:#ccc;background:#f3f3f3;color:#666}
 
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#fff}
 .seg button{border:0;background:transparent;padding:7px 12px;cursor:pointer;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}
-.seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
+.seg button[aria-pressed="true"]{background:var(--brand);color:var(--ink)}
 .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .tools label{font-size:13px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
 
@@ -236,6 +234,8 @@ tr.det td{background:#FAFCFD;font-size:12.5px}
       <button data-v="fatture">Fatture</button>
       <button data-v="scadenzario">Scadenzario</button>
       <button data-v="controparti">Controparti</button>
+      <button data-v="commesse">Commesse</button>
+      <button data-v="soci">Soci</button>
       <button data-v="validazione">Validazione</button>
       <button data-v="parametristica">Parametristica</button>
       <button data-v="impostazioni">Impostazioni</button>
@@ -377,8 +377,8 @@ async function persist(){
 function updSaved(){const s=lastSaved?('Salvato alle '+lastSaved.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})):'';const a=$('#savedSide');if(a)a.textContent=s;const b=$('.saved');if(b)b.textContent=s}
 
 function migrate(s){
-  s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true,persMese:0},s.settings||{});
-  s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];s.bilUpTo=s.bilUpTo||{};s.personale=s.personale||[];
+  s.settings=Object.assign({sogliaConf:.6,sogliaCopertura:.9,sogliaCapex:516.46,anniTest:[],ripiegoP:'',ripiegoA:'',stime:true,persMese:0,provvSocioPct:40,provvSegnPct:10,poloPct:20},s.settings||{});
+  s.conti=s.conti||{};s.bil=s.bil||{};s.utile=s.utile||{};s.rett=s.rett||[];s.soci=s.soci||[];s.schede=s.schede||[];s.fatture=s.fatture||[];s.log=s.log||[];s.bilUpTo=s.bilUpTo||{};s.personale=s.personale||[];s.commesse=s.commesse||[];
   for(const c of Object.values(s.conti)){if(c.pd==null)c.pd=0;if(c.fv==null)c.fv='';if(c.mai==null)c.mai=false;}
   for(const f of s.fatture){if(f.compAnno==null)f.compAnno=f.anno;if(f.compMese==null)f.compMese=f.mese;if(f.scad==null)f.scad=[];}
   if(s.personale.length)s.conti['PERS-PARAM']={code:'PERS-PARAM',desc:'Costo del personale (parametristica)',cat:'PERS',fv:'F',pd:0,mai:true};else delete s.conti['PERS-PARAM'];
@@ -696,7 +696,7 @@ async function importInvoices(files){
 }
 
 /* ============ Calcoli ============ */
-const UI={view:'cruscotto',ric:{mode:'ges',open:new Set(),pct:true,fatAll:false,mat:null},fat:{anno:'',dir:'',sl:'',cat:'',comp:'',q:'',page:0,open:null},val:{anno:null},cp:{q:''},pc:{q:''},cru:{init:false,aY:null,aM1:1,aM2:12,cmp:false,bY:null,bM1:1,bM2:12},scad:{ym:''}};
+const UI={view:'cruscotto',ric:{mode:'ges',open:new Set(),pct:true,fatAll:false,mat:null},fat:{anno:'',dir:'',sl:'',cat:'',comp:'',q:'',page:0,open:null},val:{anno:null},cp:{q:''},pc:{q:''},cru:{init:false,aY:null,aM1:1,aM2:12,cmp:false,bY:null,bM1:1,bM2:12},scad:{ym:''},comm:{open:null}};
 /* Competenza contabile (punto 2): anno/mese di competenza, default = data documento.
    Usati da TUTTI i calcoli di periodo (andamento, riclassificato da fatture, copertura).
    La classificazione (buildStorico/classifyAll) resta volutamente sulla data documento. */
@@ -784,7 +784,7 @@ const IMP_BTN='<button class="btn pri" data-act="pickInv">Importa fatture</butto
 function render(){
   $$('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===UI.view?'page':'false'));
   const v=$('#view');
-  const f={cruscotto:vCruscotto,riclass:vRiclass,fatture:vFatture,scadenzario:vScadenzario,controparti:vControparti,validazione:vValidazione,parametristica:vParametristica,impostazioni:vImpostazioni}[UI.view];
+  const f={cruscotto:vCruscotto,riclass:vRiclass,fatture:vFatture,scadenzario:vScadenzario,controparti:vControparti,commesse:vCommesse,soci:vSoci,validazione:vValidazione,parametristica:vParametristica,impostazioni:vImpostazioni}[UI.view];
   v.innerHTML=f();updSaved();
 }
 
@@ -834,7 +834,8 @@ function vCruscotto(){
      ${C.cmp?`<div class="tools"><strong style="min-width:84px">Periodo B</strong>
       <label>Anno <select data-act="cruBY">${yOpts(C.bY)}</select></label>
       <label>da <select data-act="cruBM1">${mOpts(C.bM1)}</select></label>
-      <label>a <select data-act="cruBM2">${mOpts(C.bM2)}</select></label></div>`:''}</div>`;
+      <label>a <select data-act="cruBM2">${mOpts(C.bM2)}</select></label></div>`:''}
+     <p class="small" style="margin:6px 0 0">Periodo A: fatture ${C.aY} fino al <b>${lastDate(C.aY)?new Date(lastDate(C.aY)+'T00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'long',year:'numeric'}):'—'}</b> · ${mesiCoperti(C.aY)} mesi coperti${C.cmp?` — Periodo B: fino al <b>${lastDate(C.bY)?new Date(lastDate(C.bY)+'T00:00').toLocaleDateString('it-IT'):'—'}</b>`:''}</p></div>`;
     const A=periodVals(C.aY,C.aM1,C.aM2);
     const B=C.cmp?periodVals(C.bY,C.bM1,C.bM2):null;
     const lblA=periodoLabel(C.aY,C.aM1,C.aM2),lblB=B?periodoLabel(C.bY,C.bM1,C.bM2):'';
@@ -1129,11 +1130,101 @@ function vParametristica(){
   return h;
 }
 
+/* ---------- Commesse / Ordini (call 10/12/2026) ---------- */
+const FASI_STD=[{k:'perizia',n:'Perizia 4.0'},{k:'gse_pren',n:'GSE — Prenotazione'},{k:'gse_conf',n:'GSE — Conferma acconto'},{k:'gse_concl',n:'GSE — Conclusione'},{k:'cert',n:'Certificazione contabile'}];
+const STATO_L={da_fare:'da fare',in_corso:'in corso',fatto:'fatto'};
+function newCommessa(){return {id:uid(),cliente:'',descrizione:'',data:new Date().toISOString().slice(0,10),socio:'',socioPct:+S.settings.provvSocioPct||40,segnalatore:'',segnalatorePct:+S.settings.provvSegnPct||10,polo:false,poloPct:+S.settings.poloPct||20,note:'',fasi:Object.fromEntries(FASI_STD.map(f=>[f.k,{attiva:f.k==='perizia',importo:0,stato:'da_fare',fatturato:false}]))}}
+function commRicavo(c){return FASI_STD.reduce((s,f)=>{const fa=(c.fasi||{})[f.k];return s+(fa&&fa.attiva?(+fa.importo||0):0)},0)}
+function commCE(c){const ric=commRicavo(c);const provSocio=ric*(+c.socioPct||0)/100;const provSegn=ric*(+c.segnalatorePct||0)/100;const provPolo=c.polo?ric*(+c.poloPct||0)/100:0;return {ric,provSocio,provSegn,provPolo,prov:provSocio+provSegn+provPolo,margine:ric-provSocio-provSegn-provPolo}}
+function vCommesse(){
+  const cs=S.commesse||[];
+  let h=pageTop('Commesse','Ordini e perizie: fasi (Perizia 4.0, GSE, certificazione), socio di competenza, provvigioni e conto economico per commessa.','<button class="btn pri" data-act="newComm">Nuova commessa</button>');
+  if(!cs.length)return h+'<div class="card empty"><strong>Nessuna commessa</strong>Apri una nuova commessa per tracciare fasi, socio di competenza, provvigioni e margine.</div>';
+  const tot=cs.reduce((a,c)=>{const ce=commCE(c);a.ric+=ce.ric;a.marg+=ce.margine;a.prov+=ce.prov;return a},{ric:0,marg:0,prov:0});
+  h+=`<div class="row r3">
+    <div class="card kpi"><div class="l">Ricavo commesse</div><div class="v">${eur(tot.ric)} €</div><div class="d">${cs.length} commesse</div></div>
+    <div class="card kpi"><div class="l">Provvigioni totali</div><div class="v">${eur(tot.prov)} €</div><div class="d">soci, segnalatori, polo</div></div>
+    <div class="card kpi"><div class="l">Margine netto</div><div class="v">${eur(tot.marg)} €</div></div></div>`;
+  h+=`<div class="card"><div class="tw"><table><thead><tr><th>Cliente</th><th>Descrizione</th><th>Socio</th><th>Fasi</th><th class="n">Ricavo</th><th class="n">Provvigioni</th><th class="n">Margine</th><th></th></tr></thead><tbody>`;
+  for(const c of cs){const ce=commCE(c);const fasiOn=FASI_STD.filter(f=>c.fasi[f.k]&&c.fasi[f.k].attiva);const fatte=fasiOn.filter(f=>c.fasi[f.k].stato==='fatto').length;
+    h+=`<tr data-id="${c.id}"><td><b>${esc(c.cliente||'—')}</b></td><td>${esc(c.descrizione||'')}</td><td>${esc(c.socio||'—')}${c.socioPct?` <span class="small">${c.socioPct}%</span>`:''}</td>
+     <td><span class="small">${fatte}/${fasiOn.length} fatte</span></td>
+     <td class="n">${eur(ce.ric)} €</td><td class="n">${eur(ce.prov)} €</td><td class="n">${eur(ce.margine)} €</td>
+     <td><div class="acts"><button class="btn sm" data-act="editComm">Apri</button><button class="btn sm ghost" data-act="ceComm">${UI.comm.open===c.id?'Chiudi':'Dettaglio'}</button></div></td></tr>`;
+    if(UI.comm.open===c.id){
+      h+=`<tr class="det" data-id="${c.id}"><td colspan="8"><div class="row r2">
+       <div><h3>Fasi</h3><ul class="lines">${fasiOn.map(f=>{const fa=c.fasi[f.k];return `<li><span>${esc(f.n)} <span class="chip ${fa.stato==='fatto'?'l1':fa.stato==='in_corso'?'l2':'ex'}">${STATO_L[fa.stato]}</span>${fa.fatturato?' <span class="chip man">fatturato</span>':''}</span><span class="num">${eur2(fa.importo||0)} €</span></li>`}).join('')||'<li>Nessuna fase attiva</li>'}</ul>${c.note?`<p class="small">Note: ${esc(c.note)}</p>`:''}</div>
+       <div><h3>Conto economico della commessa</h3><dl class="kv"><dt>Ricavo totale</dt><dd>${eur2(ce.ric)} €</dd>
+        <dt>Provvigione socio${c.socio?' — '+esc(c.socio):''} (${c.socioPct||0}%)</dt><dd>−${eur2(ce.provSocio)} €</dd>
+        ${c.segnalatore?`<dt>Segnalatore — ${esc(c.segnalatore)} (${c.segnalatorePct||0}%)</dt><dd>−${eur2(ce.provSegn)} €</dd>`:''}
+        ${c.polo?`<dt>Quota polo (${c.poloPct||0}%)</dt><dd>−${eur2(ce.provPolo)} €</dd>`:''}
+        <dt><b>Margine netto</b></dt><dd><b>${eur2(ce.margine)} €</b></dd></dl>
+       <p><button class="btn" data-act="editComm">Modifica</button> <button class="btn ghost danger" data-act="delComm">Elimina</button></p></div></div></td></tr>`;
+    }
+  }
+  return h+'</tbody></table></div></div>';
+}
+function vSoci(){
+  const cs=S.commesse||[];
+  let h=pageTop('Soci','Performance e provvigioni per socio, ricavate dalle commesse.');
+  if(!cs.length)return h+'<div class="card empty"><strong>Nessuna commessa</strong>Le statistiche per socio compaiono quando vengono aperte delle commesse.</div>';
+  const colors=['#F59E34','#DD7D1C','#8A4B10','#1F8A70','#2C6E91','#B8433A','#C9A227','#6B5D54'];
+  const bySocio={};
+  for(const c of cs){const ce=commCE(c);const s=c.socio||'(senza socio)';const e=bySocio[s]||(bySocio[s]={socio:s,n:0,ric:0,prov:0,marg:0});e.n++;e.ric+=ce.ric;e.prov+=ce.provSocio;e.marg+=ce.margine;}
+  const rows=Object.values(bySocio).sort((a,b)=>b.prov-a.prov);const maxP=Math.max(1,...rows.map(r=>r.prov));
+  h+=`<div class="card"><h2>Provvigioni per socio</h2><div class="tw"><table><thead><tr><th>Socio</th><th class="n">Commesse</th><th class="n">Ricavo gestito</th><th class="n">Margine</th><th class="n">Provvigione</th><th>Peso</th></tr></thead><tbody>
+   ${rows.map((r,i)=>`<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${colors[i%colors.length]};margin-right:7px;vertical-align:-1px"></i>${esc(r.socio)}</td><td class="n">${r.n}</td><td class="n">${eur(r.ric)} €</td><td class="n">${eur(r.marg)} €</td><td class="n"><b>${eur(r.prov)} €</b></td><td style="min-width:120px"><div style="background:#EDE3D6;border-radius:3px;height:12px;overflow:hidden"><div style="width:${Math.round(r.prov/maxP*100)}%;height:100%;background:${colors[i%colors.length]}"></div></div></td></tr>`).join('')}
+   </tbody></table></div></div>`;
+  const segn={};let polo=0;
+  for(const c of cs){const ce=commCE(c);polo+=ce.provPolo;if(c.segnalatore)segn[c.segnalatore]=(segn[c.segnalatore]||0)+ce.provSegn}
+  h+=`<div class="row r2"><div class="card"><h2>Segnalatori</h2>${Object.keys(segn).length?`<dl class="kv">${Object.entries(segn).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<dt>${esc(n)}</dt><dd>${eur2(v)} €</dd>`).join('')}</dl><p class="small">Da pagare a incasso della fattura.</p>`:'<p class="small">Nessun segnalatore sulle commesse.</p>'}</div>
+   <div class="card"><h2>Polo tecnologico</h2><dl class="kv"><dt>Quota totale al polo</dt><dd><b>${eur2(polo)} €</b></dd></dl><p class="small">Quota sulle commesse marcate come clienti del polo.</p></div></div>`;
+  return h;
+}
+function openCommModal(c){
+  const isNew=!c;c=c||newCommessa();
+  const dl=`<datalist id="sociDL">${(S.soci||[]).map(s=>`<option value="${esc(s.nome)}">`).join('')}</datalist>`;
+  const faseRow=f=>{const fa=c.fasi[f.k]||{attiva:false,importo:0,stato:'da_fare',fatturato:false};
+    return `<tr><td><label class="check"><input type="checkbox" id="fa_${f.k}" ${fa.attiva?'checked':''}> ${esc(f.n)}</label></td>
+     <td class="n"><input type="number" step="0.01" id="fi_${f.k}" value="${fa.importo||''}" style="width:110px"></td>
+     <td><select id="fs_${f.k}">${Object.entries(STATO_L).map(([k,v])=>`<option value="${k}" ${fa.stato===k?'selected':''}>${v}</option>`).join('')}</select></td>
+     <td><label class="check"><input type="checkbox" id="ff_${f.k}" ${fa.fatturato?'checked':''}> fatturato</label></td></tr>`};
+  openModal(`<h2>${isNew?'Nuova commessa':'Commessa'}</h2>
+   <input type="hidden" id="cmId" value="${c.id}">
+   <div class="formgrid"><label>Cliente<input type="text" id="cmCliente" value="${esc(c.cliente||'')}"></label>
+    <label>Descrizione<input type="text" id="cmDescr" value="${esc(c.descrizione||'')}"></label>
+    <label>Data apertura<input type="date" id="cmData" value="${esc(c.data||'')}"></label>
+    <label>Socio di competenza<input type="text" id="cmSocio" list="sociDL" value="${esc(c.socio||'')}"></label>
+    <label>Provvigione socio (%)<input type="number" step="1" id="cmSocioPct" value="${c.socioPct||0}"></label>
+    <label>Segnalatore<input type="text" id="cmSegn" value="${esc(c.segnalatore||'')}"></label>
+    <label>Provvigione segnalatore (%)<input type="number" step="1" id="cmSegnPct" value="${c.segnalatorePct||0}"></label>
+    <label class="check"><input type="checkbox" id="cmPolo" ${c.polo?'checked':''}> Cliente del polo (quota al polo)</label>
+    <label>Quota polo (%)<input type="number" step="1" id="cmPoloPct" value="${c.poloPct||0}"></label></div>${dl}
+   <h3>Fasi della commessa</h3><p class="small" style="margin:0 0 6px">Spunta le fasi incluse e indica l'importo (ricavo) di ciascuna.</p>
+   <div class="tw"><table><thead><tr><th>Fase</th><th class="n">Importo (€)</th><th>Stato</th><th>Fatturazione</th></tr></thead><tbody>${FASI_STD.map(faseRow).join('')}</tbody></table></div>
+   <label style="display:block;margin-top:10px">Note<input type="text" id="cmNote" value="${esc(c.note||'')}" style="width:100%"></label>
+   <div class="foot"><button class="btn" data-close>Annulla</button><button class="btn pri" data-act="commOk" data-new="${isNew?'1':''}">${isNew?'Crea commessa':'Salva'}</button></div>`,true);
+}
+
 /* ---------- Impostazioni ---------- */
 function vImpostazioni(){
   const st=S.settings;const by=bilYears();
   const pOpts=(dir,sel)=>`<option value="">Automatico</option>`+contoOptions(dir,sel);
   let h=pageTop('Impostazioni','Piano dei conti, soglie del metodo, importazioni e salvataggi.');
+  const schAnni=[...new Set(S.schede.map(r=>+r.a))].sort();
+  const schPerAnno=schAnni.map(y=>{const rows=S.schede.filter(r=>+r.a===y);return {y,n:rows.length,cp:new Set(rows.map(r=>cpKey(r.p,r.nm))).size}});
+  const fatAnni=[...new Set(S.fatture.filter(f=>!f.escluso).map(f=>fAnno(f)))].sort();
+  const fatPerAnno=fatAnni.map(y=>{const ff=S.fatture.filter(f=>fAnno(f)===y&&!f.escluso);return {y,na:ff.filter(f=>f.dir==='A').length,np:ff.filter(f=>f.dir==='P').length,ricavi:ff.filter(f=>f.dir==='A').reduce((s,f)=>s+f.operativo,0),costi:ff.filter(f=>f.dir==='P').reduce((s,f)=>s+f.operativo,0),ultima:lastDate(y),mesi:mesiCoperti(y)}});
+  h+=`<div class="card"><h2>Statistiche dati caricati</h2><p class="sub">Riepilogo di quanto il tool ha acquisito, utile per capire la completezza dei dati.</p>
+   <div class="row r2">
+    <div><h3>Fatture per anno (competenza)</h3><div class="tw"><table><thead><tr><th>Anno</th><th class="n">Attive</th><th class="n">Passive</th><th class="n">Ricavi</th><th class="n">Costi</th><th>Fino al</th></tr></thead><tbody>
+     ${fatPerAnno.map(r=>`<tr><td>${r.y}</td><td class="n">${r.na}</td><td class="n">${r.np}</td><td class="n">${eur(r.ricavi)} €</td><td class="n">${eur(r.costi)} €</td><td>${r.ultima?r.ultima.split('-').reverse().join('/'):'—'} <span class="small">(${r.mesi} mesi)</span></td></tr>`).join('')||'<tr><td colspan="6" class="small">Nessuna fattura caricata</td></tr>'}
+     </tbody></table></div></div>
+    <div><h3>Schede contabili per anno</h3><div class="tw"><table><thead><tr><th>Anno</th><th class="n">Registrazioni</th><th class="n">Controparti</th></tr></thead><tbody>
+     ${schPerAnno.map(r=>`<tr><td>${r.y}</td><td class="n">${r.n}</td><td class="n">${r.cp}</td></tr>`).join('')||'<tr><td colspan="3" class="small">Nessuna scheda caricata</td></tr>'}
+     </tbody></table></div>
+     <p class="small" style="margin-top:10px">Bilanci caricati: <b>${by.length?by.join(', '):'nessuno'}</b> · Fatture totali: <b>${S.fatture.length}</b> (${S.fatture.filter(f=>f.escluso).length} escluse) · Scadenze lette: <b>${S.fatture.reduce((a,f)=>a+(f.scad||[]).length,0)}</b>${(S.personale||[]).length?` · Persone a libro paga: <b>${S.personale.length}</b>`:''}</p></div>
+   </div></div>`;
   h+=`<div class="card"><h2>Azienda e soglie</h2><div class="formgrid">
    <label>Ragione sociale<input type="text" data-set="azienda.nome" value="${esc(S.azienda.nome)}"></label>
    <label>Partita IVA (serve a distinguere fatture attive e passive)<input type="text" data-set="azienda.piva" value="${esc(S.azienda.piva)}"></label>
@@ -1486,6 +1577,16 @@ async function act(a,e){
     case 'excl':f.escluso=!f.escluso;f.motivo=f.escluso?'Esclusa a mano':'';rerunAndRender();break;
     case 'pg':UI.fat.page+=+a.dataset.d;render();break;
     case 'valY2':UI.val.anno=+a.dataset.y;render();break;
+    case 'newComm':openCommModal(null);break;
+    case 'editComm':{const c=S.commesse.find(x=>x.id===tr.dataset.id);if(c)openCommModal(c);break}
+    case 'ceComm':UI.comm.open=UI.comm.open===tr.dataset.id?null:tr.dataset.id;render();break;
+    case 'delComm':{const id=tr.dataset.id;S.commesse=S.commesse.filter(x=>x.id!==id);if(UI.comm.open===id)UI.comm.open=null;dirty();render();break}
+    case 'commOk':{const g=id=>$('#'+id);const isNew=a.dataset.new==='1';const id=g('cmId').value;
+      const fasi={};for(const ff of FASI_STD)fasi[ff.k]={attiva:g('fa_'+ff.k).checked,importo:parseFloat(g('fi_'+ff.k).value)||0,stato:g('fs_'+ff.k).value,fatturato:g('ff_'+ff.k).checked};
+      const obj={id,cliente:g('cmCliente').value.trim(),descrizione:g('cmDescr').value.trim(),data:g('cmData').value,socio:g('cmSocio').value.trim(),socioPct:parseFloat(g('cmSocioPct').value)||0,segnalatore:g('cmSegn').value.trim(),segnalatorePct:parseFloat(g('cmSegnPct').value)||0,polo:g('cmPolo').checked,poloPct:parseFloat(g('cmPoloPct').value)||0,note:g('cmNote').value.trim(),fasi};
+      if(!obj.cliente)return toast('Indica il cliente');
+      const i=S.commesse.findIndex(x=>x.id===id);if(i>=0&&!isNew)S.commesse[i]=obj;else S.commesse.push(obj);
+      closeModal();dirty();render();break}
     case 'scadPrev':case 'scadNext':{const yy=+UI.scad.ym.slice(0,4),mm=+UI.scad.ym.slice(5,7);const d=new Date(yy,mm-1+(k==='scadNext'?1:-1),1);UI.scad.ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');render();break}
     case 'addScad':{if(!f)break;const dt=tr.querySelector('[data-sk="data"]').value;const im=parseFloat(tr.querySelector('[data-sk="importo"]').value)||0;if(!dt)return toast('Indica la data di scadenza');(f.scad=f.scad||[]).push({id:uid(),data:dt,importo:r2(im),stato:'',manuale:true});dirty();render();break}
     case 'confAll':{const l=filteredInv().filter(x=>!x.confermata&&!x.escluso);if(!l.length)return toast('Nessuna fattura da confermare');
